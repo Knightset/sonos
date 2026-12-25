@@ -58,7 +58,9 @@ export const SETTINGS = [
 
   // ---- Rhyme game ----
   { key: 'rBeat', game: 'rap', group: 'Beat', type: 'select', look: 'beats', basic: true, label: 'Beat', options: { any: 'Random beat each round', ...Object.fromEntries(BEATS.map((b) => [b.id, b.name])) }, def: 'any' },
-  { key: 'rScheme', game: 'rap', group: 'Rhymes', type: 'select', look: 'scheme', basic: true, label: 'Rhyme scheme', options: Object.fromEntries(Object.entries(SCHEMES).map(([k, v]) => [k, v.name])), def: 'AABB' },
+  { key: 'rWords', game: 'rap', group: 'Rhymes', type: 'select', basic: true, label: 'Words', help: 'Random words don’t rhyme with each other', options: { rhyme: 'Rhyming', random: 'Random' }, def: 'rhyme' },
+  { key: 'rPlace', game: 'rap', group: 'Rhymes', type: 'select', basic: true, label: 'Your word goes', options: { last: 'Last in the line', first: 'First in the line' }, def: 'last' },
+  { key: 'rScheme', game: 'rap', group: 'Rhymes', type: 'select', look: 'scheme', basic: true, label: 'Rhyme scheme', options: Object.fromEntries(Object.entries(SCHEMES).filter(([k]) => k !== 'NONE').map(([k, v]) => [k, v.name])), def: 'AABB', when: (s) => s.rWords !== 'random' },
   { key: 'rDiff', game: 'rap', group: 'Rhymes', type: 'multi', basic: true, label: 'Word difficulty', options: { easy: 'Easy', medium: 'Medium', hard: 'Hard' }, def: ['easy', 'medium'] },
   { key: 'rLines', game: 'rap', group: 'Length', type: 'range', basic: true, label: 'Lines per rap', min: 4, max: 16, step: 4, def: 8 },
   { key: 'rRounds', game: 'rap', group: 'Length', type: 'range', basic: true, label: 'Rounds', min: 1, max: 10, step: 1, def: 2 },

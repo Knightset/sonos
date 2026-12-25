@@ -4,6 +4,7 @@ import { PHOTOS } from './photos.js';
 import { WORDS } from './words.js';
 import { RHYMES, SCHEMES } from './rhymes.js';
 import { BEATS } from './beats.js';
+import { EMOJI } from './emoji.js';
 import { clean, defaults, CLUE_SHARE, PICTURE_SHARE, MUSIC_PICTURES, RARE } from './settings.js';
 
 const QUESTIONS = [...TEXT, ...PHOTOS];
@@ -83,7 +84,11 @@ const BOTS = ['Biscuit', 'Doodle', 'Pickle', 'Waffle', 'Noodle', 'Turnip'];
 const SKILL = { low: [0.35, 0.6, 0.95], mid: [0.6, 0.4, 0.8], high: [0.85, 0.2, 0.55] };
 const COLORS = 12;
 const GAMES = ['quiz', 'bee', 'rap'];
-const FACE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+const FACE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+const FACE_MOST = 60000, GIF_MOST = 900000, CHAT_GIF_MOST = 2800000;
+// Moving pictures in the chat come from these places, or are sent along as a file.
+const GIF_FROM = /^(https:\/\/static\.klipy\.com\/[\w\-./%]+|assets\/gifs\/[a-z-]+\.gif)$/;
+const AHEAD = 4; // how many quiz questions are picked and loaded in advance
 export const VOICE_RATE = 16000;
 const VOICE = /^[A-Za-z0-9+/]+={0,2}$/;
 const barMs = (beat) => 240000 / beat.bpm;
@@ -101,6 +106,7 @@ export class Room {
     this.phase = 'lobby';
     this.custom = { quiz: [], bee: [] };
     this.used = { quiz: new Set(), bee: new Set() };
+    this.queue = [];
     this.timers = new Set();
     this.round = 0;
     this.nextColor = 0;
@@ -114,7 +120,7 @@ export class Room {
   humans() { return [...this.players.values()].filter((p) => !p.bot); }
   join(id, name, face) {
     const old = this.players.get(id);
-    if (old) { old.online = true; this.setFace(old, face ?? old.face); this.sendFaces(id); old.imgFor = null; clearTimeout(old.gone); this.resend(old); this.sync(); return null; }
+    if (old) { old.online = true; this.setFace(old, face ?? old.face); this.sendFaces(id); old.imgFor = null; old.soon = null; clearTimeout(old.gone); this.resend(old); this.sync(); this.soon(); return null; }
     if (this.banned.has(id)) return 'The host removed you from this room.';
     if (this.humans().length >= this.s.max) return 'This room is full.';
     if (this.phase !== 'lobby' && !this.s.late) return 'A game is running and this room does not allow joining mid-game.';
@@ -126,12 +132,12 @@ export class Room {
     this.sendFaces(id);
     this.setFace(this.players.get(id), face);
     this.resend(this.players.get(id));
-    this.sync();
+    this.sync(); this.soon(); if (!this.queue.length) this.warm();
     return null;
   }
   // Profile pictures travel on their own, so they aren't sent again with every update.
   setFace(p, v) {
-    p.face = typeof v === 'string' && v.length < 60000 && FACE.test(v) ? v : null;
+    p.face = typeof v === 'string' && v.length < (v.startsWith('data:image/gif') ? GIF_MOST : FACE_MOST) && FACE.test(v) ? v : null;
     this.all({ t: 'faces', v: { [p.id]: p.face } });
   }
   sendFaces(id) { this.send(id, { t: 'faces', v: Object.fromEntries(this.humans().map((p) => [p.id, p.face ?? null])) }); }
@@ -175,7 +181,7 @@ export class Room {
   close() {
     this.stopTimers(); clearTimeout(this.empty);
     for (const p of this.players.values()) clearTimeout(p.gone);
-    this.players.clear(); this.closed = true; this.onEmpty();
+    clearTimeout(this.warming); this.players.clear(); this.closed = true; this.onEmpty();
   }
 
   // ---- Messages from players ----
@@ -191,6 +197,20 @@ export class Room {
       if (v && this.s.chat) this.all({ t: 'chat', id, name: p.name, color: p.color, v: this.hides(v, p) ? '(hidden: that gives it away)' : v });
       return;
     }
+    if (m.t === 'gif') {
+      const now = Date.now();
+      if (!this.s.chat || now - (p.gifAt ?? 0) < 1200 || typeof m.v !== 'string' || !(m.v.length < 400 ? GIF_FROM.test(m.v) : m.v.length < CHAT_GIF_MOST && IMG.test(m.v))) return;
+      p.gifAt = now; this.all({ t: 'chat', id, name: p.name, color: p.color, v: '', gif: m.v });
+      return;
+    }
+    if (m.t === 'react') {
+      const now = Date.now();
+      if (!EMOJI.includes(m.v) || now - (p.reactAt ?? 0) < 250) return;
+      p.reactAt = now; this.all({ t: 'react', id, v: m.v });
+      return;
+    }
+    if (m.t === 'ring') { p.ring = typeof m.v === 'string' && (m.v === 'rainbow' || /^#[0-9a-f]{6}$/i.test(m.v)) ? m.v : null; return this.sync(); }
+    if (m.t === 'got') { for (const x of [...this.queue, this.next]) if (x && this.asset(x) === m.v) x.have.add(id); return; }
     if (m.t === 'leave') return this.leave(id);
     if (m.t === 'face') return this.setFace(p, m.v);
     if (m.t === 'take') return this.take(p, m.v);
@@ -209,8 +229,8 @@ export class Room {
     // The host can change game at any time. Everyone stays in the room.
     else if (m.t === 'game' && GAMES.includes(m.v) && this.phase !== 'lobby') { this.game = m.v; this.setBots(); this.toLobby(); }
     else if (this.phase !== 'lobby') return;
-    else if (m.t === 'set') { this.s = clean(m.v, this.s); this.setBots(); this.sync(); }
-    else if (m.t === 'game' && GAMES.includes(m.v)) { this.game = m.v; this.setBots(); this.sync(); }
+    else if (m.t === 'set') { this.s = clean(m.v, this.s); this.setBots(); this.sync(); this.warm(); }
+    else if (m.t === 'game' && GAMES.includes(m.v)) { this.game = m.v; this.setBots(); this.sync(); this.warm(); }
     else if (m.t === 'custom') this.setCustom(m.game, m.v);
     else if (m.t === 'start') this.start(id);
   }
@@ -227,7 +247,7 @@ export class Room {
       if (!this.custom.bee.length && this.s.bCustom !== 'off') this.s.bCustom = 'off';
     }
     this.used[game === 'bee' ? 'bee' : 'quiz'] = new Set();
-    this.sync();
+    this.sync(); this.warm();
   }
   setBots() {
     const bots = [...this.players.values()].filter((p) => p.bot);
@@ -285,7 +305,7 @@ export class Room {
       }
     }
     const x = free[Math.floor(Math.random() * free.length)];
-    used.add(x.key);
+    used.add(x.key); x.have = new Set();
     if (x.media?.about) x.about = x.media.about;
     if (x.media?.clues) { x.clues = x.media.clues; x.media = {}; }
     const kind = x.media?.clips ? 'clip' : 'pic', list = x.media?.clips ?? x.media?.pics;
@@ -293,9 +313,37 @@ export class Room {
       // One picture out of the several this answer may have.
       const [src, by, link, crop, hide] = list[Math.floor(Math.random() * list.length)];
       x.credit = { by, link }; x.media = {}; x.loading = true;
-      Promise.resolve(this.photo(src)).then((url) => { x.media = { [kind]: url, ...(crop && { crop }), ...(hide && { hide }) }; }, () => { x.bad = true; }).finally(() => { x.loading = false; });
+      Promise.resolve(this.photo(src)).then((url) => { x.media = { [kind]: url, ...(crop && { crop }), ...(hide && { hide }) }; }, () => { x.bad = true; }).finally(() => { x.loading = false; x.readyAt = Date.now(); this.soon(); });
     }
     return x;
+  }
+
+  // ---- Getting the next questions ready ----
+  // The next few questions are picked early, and everyone's browser loads their pictures before they're asked.
+  asset(x) { const m = x.media ?? {}; return m.pic ? 'pic:' + m.pic : m.flag ? 'flag:' + m.flag : m.map ? 'map:' + m.map : m.clip ? 'clip:' + m.clip : null; }
+  fill() {
+    this.queue = this.queue.filter((x) => !x.bad);
+    while (this.queue.length < Math.min(AHEAD, this.pool().length)) this.queue.push(this.pick());
+    this.soon();
+  }
+  soon() {
+    if (this.game !== 'quiz' || this.closed) return;
+    const list = this.queue.filter((x) => !x.loading && !x.bad).map((x) => this.asset(x)).filter(Boolean), v = JSON.stringify(list);
+    for (const p of this.humans()) if (p.online && p.soon !== v && list.length) { p.soon = v; this.send(p.id, { t: 'soon', v: list }); }
+  }
+  empties() { for (const x of this.queue) this.used.quiz.delete(x.key); this.queue = []; }
+  // In the lobby, once the host stops changing options for a moment.
+  warm() {
+    clearTimeout(this.warming); if (this.phase !== 'lobby') return;
+    this.empties(); if (this.game !== 'quiz' || this.closed) return;
+    this.warming = setTimeout(() => { if (this.phase === 'lobby' && this.game === 'quiz' && !this.closed && this.pool().length) { this.warmed = Date.now(); this.fill(); } }, 900);
+    this.warming.unref?.();
+  }
+  // Everyone has this picture already, or has had a fair chance to load it.
+  settled(x) {
+    if (x.loading || x.bad) return false;
+    const a = this.asset(x); if (!a || a.startsWith('clip:')) return true;
+    return Date.now() - (x.readyAt ?? 0) > 6000 || this.humans().every((p) => !p.online || x.have.has(p.id));
   }
 
   // ---- Rounds ----
@@ -303,7 +351,11 @@ export class Room {
   stopTimers() { for (const t of this.timers) clearTimeout(t); this.timers.clear(); }
   start(id) {
     if (!this.pool().length) return this.send(id, { t: 'error', v: this.game === 'quiz' ? (this.s.qCustom === 'only' ? 'Add some questions of your own first, or turn off “Only mine”.' : 'No questions match these settings. Pick another category or difficulty.') : 'Add some words of your own first, or turn off “Only mine”.' });
-    this.round = 0; this.cur = null; this.beat = null; this.takes = []; this.next = this.game === 'quiz' ? this.pick() : null;
+    this.round = 0; this.cur = null; this.beat = null; this.takes = []; this.next = null;
+    clearTimeout(this.warming);
+    // Song links go stale after a while in the lobby.
+    if (Date.now() - (this.warmed ?? 0) > 300000) this.empties();
+    if (this.game === 'quiz') this.fill();
     for (const p of this.players.values()) Object.assign(p, { imgFor: null, score: 0, lives: this.s.bLives, out: false, streak: 0, right: 0, best: 0 }, this.blank());
     this.startCount = this.players.size;
     // The rhyme game counts in on its own beat, with the blocks already showing.
@@ -400,7 +452,7 @@ export class Room {
   }
   rhymes() {
     const n = this.s.rLines, bank = shuffle(this.pool().map((g) => [...g])), scheme = this.s.rScheme, out = [];
-    if (scheme === 'NONE') return bank.slice(0, n).map((g) => g[Math.floor(Math.random() * g.length)]);
+    if (this.s.rWords === 'random') return bank.slice(0, n).map((g) => g[Math.floor(Math.random() * g.length)]);
     while (out.length < n) {
       // Each letter in the scheme gets a sound of its own.
       const mine = {};
@@ -414,9 +466,11 @@ export class Room {
   }
   record() {
     this.round++; this.takes = []; this.ballots = new Map();
+    // Recordings are labelled with the round they belong to, across games too, so an old one can never play in a new round.
+    this.lap = `${Date.now().toString(36)}-${this.round}`;
     const s = this.s, bank = BEATS.filter((b) => b.id !== this.beat?.id), b = BEATS.find((x) => x.id === s.rBeat) ?? bank[Math.floor(Math.random() * bank.length)];
     this.beat = { id: b.id, bpm: b.bpm, lines: s.rLines };
-    // Everyone raps to the same end words, so it comes down to who used them best.
+    // Everyone raps to the same words, so it comes down to who used them best.
     this.shared = this.rhymes();
     for (const p of this.players.values()) Object.assign(p, this.blank(), { words: this.shared, votes: 0, out: false });
     const limit = +s.rTime * 1000;
@@ -456,18 +510,18 @@ export class Room {
     this.phaseFor('listen', this.lead + barMs(this.beat) * this.beat.lines + 900, () => { this.heard = true; this.sync(); });
     this.sync();
     // The next rap is sent along early, so it has arrived by the time it's played.
-    for (const n of [i, i + 1]) if (this.takes[n] && !this.sent.has(n)) { this.sent.add(n); this.all({ t: 'voice', round: this.round, n, v: this.takes[n].data }); }
+    for (const n of [i, i + 1]) if (this.takes[n] && !this.sent.has(n)) { this.sent.add(n); this.all({ t: 'voice', lap: this.lap, n, v: this.takes[n].data }); }
   }
   // The order changes after the vote, so takes are always found by number.
   // Someone who reconnects needs the recordings played so far.
   resend(p) {
     if (this.game !== 'rap' || p.bot || !['listen', 'vote', 'verdict'].includes(this.phase)) return;
-    this.takes.forEach((t) => { if (this.sent.has(t.n)) this.send(p.id, { t: 'voice', round: this.round, n: t.n, v: t.data }); });
+    this.takes.forEach((t) => { if (this.sent.has(t.n)) this.send(p.id, { t: 'voice', lap: this.lap, n: t.n, v: t.data }); });
   }
   // With only two raps, "pick the best but not your own" always ties, so those are rated instead.
   stars() { return this.s.rVote === 'stars' || this.takes.length < 3; }
   poll() {
-    this.takes.forEach((t) => { if (!this.sent.has(t.n)) { this.sent.add(t.n); this.all({ t: 'voice', round: this.round, n: t.n, v: t.data }); } });
+    this.takes.forEach((t) => { if (!this.sent.has(t.n)) { this.sent.add(t.n); this.all({ t: 'voice', lap: this.lap, n: t.n, v: t.data }); } });
     for (const p of this.players.values()) p.done = false;
     this.phaseFor('vote', this.s.rVoteTime * 1000, () => this.verdict());
     this.sync();
@@ -498,7 +552,7 @@ export class Room {
   }
   rapView(id, me) {
     const at = this.phase, stars = this.stars?.() && this.takes?.length;
-    const v = { beat: this.beat, of: this.s.rRounds, scheme: this.s.rScheme, bar: barMs(this.beat) };
+    const v = { beat: this.beat, of: this.s.rRounds, scheme: this.s.rWords === 'random' ? 'NONE' : this.s.rScheme, first: this.s.rPlace === 'first', lap: this.lap, bar: barMs(this.beat) };
     if (at === 'record') Object.assign(v, { words: me?.words ?? this.shared, limit: +this.s.rTime, hurried: this.hurried });
     if (at === 'listen') Object.assign(v, { now: this.now, plays: this.plays, heard: this.heard, lead: this.lead });
     if (['listen', 'vote', 'verdict'].includes(at)) {
@@ -510,17 +564,17 @@ export class Room {
     }
     return v;
   }
-  // Quiz questions are chosen one ahead, so the next picture is already loaded.
-  ask(waited = 0, tries = 0) {
+  // Quiz questions come from the queue: the first one whose picture everybody has.
+  ask(waited = 0) {
     if (this.game === 'quiz') {
-      const slow = this.next?.loading && waited >= 6000;
-      if (!this.next || ((this.next.bad || slow) && tries < 12)) { this.next = this.pick(); waited = 0; tries++; }
-      if (this.next.loading) return void this.after(150, () => this.ask(waited + 150, tries));
-      if (this.next.bad && tries < 12) return void this.after(50, () => this.ask(0, tries));
+      this.fill();
+      const q = this.queue, at = q.findIndex((x) => this.settled(x)), any = q.findIndex((x) => !x.loading && !x.bad);
+      if (at < 0 && (any < 0 ? waited < 9000 : waited < 2500)) return void this.after(100, () => this.ask(waited + 100));
+      this.next = q.splice(Math.max(0, at >= 0 ? at : any), 1)[0];
     }
     this.round++;
     this.cur = this.game === 'quiz' ? this.next : this.pick();
-    this.next = this.game === 'quiz' ? this.pick() : null;
+    this.next = null; if (this.game === 'quiz') this.fill();
     for (const p of this.players.values()) Object.assign(p, this.blank());
     const bee = this.game === 'bee';
     let secs = bee ? this.s.bTime * (1 - this.s.bShrink / 100) ** (this.round - 1) : this.s.qTime;
@@ -658,7 +712,7 @@ export class Room {
     this.sync();
     this.after(25000, () => this.toLobby());
   }
-  toLobby() { this.stopTimers(); this.turn = null; this.phase = 'lobby'; this.takes = []; this.cur = null; this.next = null; this.sync(); }
+  toLobby() { this.stopTimers(); this.turn = null; this.phase = 'lobby'; this.takes = []; this.cur = null; this.next = null; this.sync(); this.warm(); }
 
   // ---- What each player gets to see ----
   hides(v, p) {
@@ -677,7 +731,7 @@ export class Room {
       players: this.order().map((p) => {
         const open = p.id === id || !asking || (!bee && this.s.qShow === 'live');
         const guesses = open && !(!bee && this.s.qShow === 'never' && p.id !== id) ? p.guesses.slice(-1) : [];
-        return { id: p.id, name: p.name, color: p.color, bot: p.bot, online: p.online, score: p.score, lives: p.lives, out: p.out, done: p.done, ok: p.ok && (!asking || !bee || p.id === id), ms: p.ms, gain: shown ? p.gain : 0, streak: p.streak, right: p.right, best: p.best, guess: guesses[0] ?? null, said: asking && p.id !== id ? null : p.said };
+        return { id: p.id, name: p.name, color: p.color, ring: p.ring ?? null, bot: p.bot, online: p.online, score: p.score, lives: p.lives, out: p.out, done: p.done, ok: p.ok && (!asking || !bee || p.id === id), ms: p.ms, gain: shown ? p.gain : 0, streak: p.streak, right: p.right, best: p.best, guess: guesses[0] ?? null, said: asking && p.id !== id ? null : p.said };
       }),
     };
     if (c && (asking || shown)) {

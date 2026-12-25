@@ -2,6 +2,7 @@ import { SETTINGS, CATEGORIES } from './shared/settings.js';
 import { rhymeGame } from './rap.js';
 import { spellingBomb } from './bomb.js';
 import { startPet } from './pet.js';
+import { funStuff } from './fun.js';
 
 const LOCAL = window.BLURT_LOCAL;
 // Without a server (GitHub Pages), rooms run in the browser of whoever creates them. See net.js.
@@ -41,7 +42,12 @@ const player = new Audio();
 let ac, playNo = 0;
 const volume = () => $('volume').value / 100;
 $('volume').value = store.get('volume', 80);
-$('volume').addEventListener('input', () => { store.set('volume', +$('volume').value); player.volume = volume(); song.volume = volume() * 0.8; rap.volume(); });
+$('volume').addEventListener('input', () => { store.set('volume', +$('volume').value); player.volume = volume(); rap.volume(); });
+$('volume').addEventListener('change', () => beep([659]));
+// Songs and beats have a slider of their own.
+const music = () => $('music').value / 100;
+$('music').value = store.get('music', store.get('volume', 80));
+$('music').addEventListener('input', () => { store.set('music', +$('music').value); song.volume = music() * 0.8; rap.volume(); });
 let typing = store.get('typing', true);
 const typingLabel = () => { $('typing').setAttribute('aria-pressed', String(typing)); $('typing').title = `Typing sound is ${typing ? 'on' : 'off'}`; };
 $('typing').onclick = () => { typing = !typing; store.set('typing', typing); typingLabel(); if (typing) keySound(4); };
@@ -79,13 +85,16 @@ function keySound(length, erase) {
   o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.08);
 }
 const song = new Audio();
-song.onplay = song.onpause = song.onended = () => document.querySelector('.song')?.classList.toggle('on', !song.paused);
+// Everyone can pause the song for themselves. The question's clock keeps going.
+const paintSong = () => { const on = !song.paused && !song.ended; document.querySelector('.song')?.classList.toggle('on', on); const b = $('songplay'); if (b) { b.textContent = on ? 'Pause music' : 'Play music'; b.classList.toggle('hot', !on); } };
+song.onplay = song.onpause = song.onended = paintSong;
+function toggleSong(src) { if (song.paused || song.ended) { if (!song.src.startsWith('http')) return playSong(src, true); song.volume = music() * 0.8; song.play().catch(() => playSong(src, true)); } else song.pause(); }
 function playSong(src, again) {
   const url = new URL(src, location.href).href;
   if (song.src !== url) song.src = url;
   else if (!again) return;
-  song.currentTime = 0; song.volume = volume() * 0.8;
-  song.play().catch((e) => { if (e.name === 'NotAllowedError') toast('Your browser blocked the sound. Press the bars to hear the song.'); });
+  song.currentTime = 0; song.volume = music() * 0.8;
+  song.play().catch((e) => { if (e.name === 'NotAllowedError') toast('Your browser blocked the sound. Press Play music to hear the song.'); });
 }
 function stopSong() { if (!song.paused) song.pause(); song.removeAttribute('src'); }
 async function sayWord(media) {
@@ -115,19 +124,28 @@ async function sayWord(media) {
 // The colored circle with someone's first letter, or their own picture. `faces` holds the pictures, by player.
 const faces = new Map(), mugOf = (p) => faces.get(p.id) ?? (p.id === st?.me ? store.get('face', null) : null);
 const fill = (e, src, name) => e.replaceChildren(src ? h('img', { src, alt: '', draggable: false }) : [...(name || '?')][0].toUpperCase());
-function face(p, cls = '') { const e = h('span', { class: `dot ${cls}`, style: `background:${COLORS[p.color ?? 0]}` }); e.dataset.who = p.id ?? ''; e.dataset.name = p.name; fill(e, mugOf(p), p.name); return e; }
+// The border around a picture: a color, a rainbow, or none.
+const ringOf = (p) => p.id === st?.me ? store.get('ring', null) : p.ring !== undefined ? p.ring : st?.players.find((x) => x.id === p.id)?.ring ?? null;
+const ringOn = (e, v) => { e.classList.toggle('rainbow', v === 'rainbow'); e.style.setProperty('--ring', v && v !== 'rainbow' ? v : 'transparent'); };
+function face(p, cls = '') { const e = h('span', { class: `dot ${cls}`, style: `background-color:${COLORS[p.color ?? 0]}` }); ringOn(e, ringOf(p)); e.dataset.who = p.id ?? ''; e.dataset.name = p.name; fill(e, mugOf(p), p.name); return e; }
+// Moving pictures are kept as one file each, so redrawing the list doesn't start them over.
+const blobOf = (v) => URL.createObjectURL(new Blob([Uint8Array.from(atob(v.split(',')[1]), (c) => c.charCodeAt(0))], { type: 'image/gif' }));
 function gotFaces(v) {
-  for (const [id, src] of Object.entries(v)) { if (src) faces.set(id, src); else faces.delete(id); }
+  for (const [id, src] of Object.entries(v)) {
+    const old = faces.get(id); if (old?.startsWith('blob:')) URL.revokeObjectURL(old);
+    if (src) faces.set(id, src.startsWith('data:image/gif') ? blobOf(src) : src); else faces.delete(id);
+  }
   document.querySelectorAll('.dot[data-who]').forEach((e) => { if (e.dataset.who in v) fill(e, faces.get(e.dataset.who), e.dataset.name); });
 }
 function setMyFace(v) {
-  store.set('face', v); paintMug(); if (st) { if (v) faces.set(st.me, v); else faces.delete(st.me); send({ t: 'face', v }); }
+  store.set('face', v); paintMug(); if (st) { gotFaces({ [st.me]: v }); send({ t: 'face', v }); }
 }
-function paintMug() { fill($('mug'), store.get('face', null), $('name').value.trim() || '+'); $('mugtext').textContent = store.get('face', null) ? 'Change picture' : 'Add a picture'; }
+function paintMug() { fill($('mug'), store.get('face', null), $('name').value.trim() || '+'); $('mugtext').textContent = store.get('face', null) ? 'Change picture' : 'Add a picture'; ringOn($('mug'), store.get('ring', null)); }
+function setMyRing(v) { store.set('ring', v); paintMug(); if (st) { send({ t: 'ring', v }); document.querySelectorAll('.dot[data-who]').forEach((e) => { if (e.dataset.who === st.me) ringOn(e, v); }); } }
 // Pick a file, then drag and zoom until the part you want is in the circle.
 function faceEditor() {
   const d = $('editor'), SIZE = 300, OUT = 192, c = h('canvas', { width: SIZE * 2, height: SIZE * 2, class: 'crop', tabIndex: 0, 'aria-label': 'Drag to move the picture' }), x = c.getContext('2d');
-  let img = null, zoom = 1, px = 0, py = 0, held = null;
+  let img = null, zoom = 1, px = 0, py = 0, held = null, movie = null, playing = 0;
   const scale = () => SIZE / Math.min(img.width, img.height) * zoom;
   const clamp = () => { const w = img.width * scale() / 2 - SIZE / 2, q = img.height * scale() / 2 - SIZE / 2; px = Math.max(-w, Math.min(w, px)); py = Math.max(-q, Math.min(q, py)); };
   const paint = (ctx, size) => { const k = size / SIZE * scale(); ctx.imageSmoothingQuality = 'high'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size); ctx.drawImage(img, size / 2 + px * size / SIZE - img.width * k / 2, size / 2 + py * size / SIZE - img.height * k / 2, img.width * k, img.height * k); };
@@ -139,21 +157,73 @@ function faceEditor() {
   c.onpointerup = c.onpointercancel = () => { held = null; };
   c.onwheel = (e) => { e.preventDefault(); slider.value = Math.max(1, Math.min(4, zoom * (e.deltaY < 0 ? 1.08 : 0.926))); slider.dispatchEvent(new Event('input')); };
   c.onkeydown = (e) => { const m = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[e.key]; if (m) { e.preventDefault(); px += m[0]; py += m[1]; show(); } };
-  const save = h('button', { class: 'btn hot', id: 'cropsave', disabled: true, onclick: () => {
+  // A GIF plays while you crop it.
+  const roll = (n) => { clearTimeout(playing); if (!movie || !d.open) return; img = movie.frames[n]; show(); playing = setTimeout(() => roll((n + 1) % movie.frames.length), movie.delays[n]); };
+  d.addEventListener('close', () => clearTimeout(playing), { once: true });
+  const save = h('button', { class: 'btn hot', id: 'cropsave', disabled: true, onclick: async () => {
+    if (!img) { d.close(); return; }
+    if (movie) {
+      clearTimeout(playing); save.disabled = true; save.textContent = 'Saving…'; await new Promise((ok) => setTimeout(ok, 30));
+      const v = squeeze(movie, (ctx, size, f) => { img = f; paint(ctx, size); });
+      if (v) setMyFace(v); else toast('That GIF is too long. Try a shorter one.');
+      d.close(); return;
+    }
     const o = h('canvas', { width: OUT, height: OUT }); paint(o.getContext('2d'), OUT);
     let q = 0.88, v; do { v = o.toDataURL('image/jpeg', q); q -= 0.12; } while (v.length > 55000 && q > 0.2);
     setMyFace(v); d.close();
   } }, 'Save');
   d.replaceChildren(h('h2', {}, 'Your profile picture'), h('label', { class: 'btn quiet filebtn' }, 'Choose a picture', h('input', { type: 'file', id: 'facefile', accept: 'image/*', onchange: async (e) => {
     const f = e.target.files[0]; if (!f) return; const url = URL.createObjectURL(f);
+    clearTimeout(playing); movie = null;
+    if (f.type === 'image/gif') try { movie = await openGif(f); } catch { movie = null; }
+    if (movie) { img = movie.frames[0]; zoom = 1; px = py = 0; slider.value = 1; tools.hidden = false; save.disabled = false; return roll(0); }
     try { const i = new Image(); i.src = url; await i.decode(); if (!i.width) throw Error(); img = i; zoom = 1; px = py = 0; slider.value = 1; tools.hidden = false; save.disabled = false; show(); } catch { toast('That file could not be read as a picture.'); }
-  } })), tools, h('div', { class: 'row end' }, store.get('face', null) && h('button', { class: 'btn quiet', onclick: () => { setMyFace(null); d.close(); } }, 'Remove picture'), h('button', { class: 'btn quiet', onclick: () => d.close() }, 'Cancel'), save));
-  d.showModal();
+  } })), h('p', { class: 'dim' }, 'Photos and GIFs both work.'), tools, rings(), h('div', { class: 'row end' }, store.get('face', null) && h('button', { class: 'btn quiet', onclick: () => { setMyFace(null); d.close(); } }, 'Remove picture'), h('button', { class: 'btn quiet', onclick: () => d.close() }, 'Close'), save));
+  save.disabled = !img; d.showModal();
+}
+// The border color is saved as soon as it's picked.
+function rings() {
+  const now = store.get('ring', null), all = [null, 'rainbow', '#ffffff', '#ff4f38', '#ff9f1c', '#ffd60a', '#5fe08f', '#2ec4b6', '#4cc9ff', '#4361ee', '#b388ff', '#ff5dc8', '#0a0a0d'];
+  const preview = face({ id: st?.me ?? '', name: $('name').value.trim() || '?', color: st ? me()?.color : 1 }, 'huge'); if (!st) fill(preview, store.get('face', null), $('name').value.trim() || '?'); ringOn(preview, now);
+  const custom = h('input', { type: 'color', id: 'ringcolor', value: /^#/.test(now ?? '') ? now : '#ff4f38', 'aria-label': 'Any other border color', oninput: (e) => pick(e.target.value) });
+  const pick = (v) => { setMyRing(v); ringOn(preview, v); box.querySelectorAll('.sw').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === (v ?? '')))); };
+  const box = h('div', { class: 'swatches' }, ...all.map((v) => { const b = h('button', { type: 'button', class: 'sw' + (v ? v === 'rainbow' ? ' rainbow' : '' : ' none'), title: v === null ? 'No border' : v === 'rainbow' ? 'Rainbow' : v, 'aria-label': v === null ? 'No border' : `Border ${v}`, 'aria-pressed': String((now ?? '') === (v ?? '')), onclick: () => pick(v) }); if (v?.[0] === '#') b.style.background = v; b.dataset.v = v ?? ''; return b; }), h('label', { class: 'any', title: 'Any color' }, custom, 'Any color'));
+  return h('div', { class: 'ringrow' }, preview, h('div', {}, h('h3', {}, 'Border color'), box));
+}
+let gifLib;
+// Reads a GIF into full frames. Long ones are thinned out so they stay small enough to send to everyone.
+async function openGif(f) {
+  gifLib ??= await import('./gif.min.js');
+  const { parseGIF, decompressFrames } = gifLib, gif = parseGIF(await f.arrayBuffer()), all = decompressFrames(gif, true);
+  if (all.length < 2) throw Error('still');
+  const { width: w, height: q } = gif.lsd, k = Math.min(1, 320 / Math.min(w, q)), c = h('canvas', { width: w, height: q }), x = c.getContext('2d', { willReadFrequently: true }), bit = h('canvas'), step = Math.max(1, all.length / 48), frames = [], delays = [];
+  let want = 0, owed = 0, before = null;
+  all.forEach((fr, i) => {
+    const { left, top, width, height } = fr.dims;
+    if (before) { if (before.kind === 2) x.clearRect(...before.box); else if (before.kind === 3) x.putImageData(before.was, 0, 0); }
+    before = { kind: fr.disposalType, box: [left, top, width, height], was: fr.disposalType === 3 ? x.getImageData(0, 0, w, q) : null };
+    bit.width = width; bit.height = height; bit.getContext('2d').putImageData(new ImageData(fr.patch, width, height), 0, 0); x.drawImage(bit, left, top);
+    const ms = fr.delay > 15 ? fr.delay : 100;
+    if (i >= want) { const o = h('canvas', { width: Math.round(w * k), height: Math.round(q * k) }); o.getContext('2d').drawImage(c, 0, 0, o.width, o.height); frames.push(o); delays.push(ms + owed); owed = 0; want += step; } else delays[delays.length - 1] += ms;
+  });
+  return { frames, delays };
+}
+function squeeze(movie, paint) {
+  const { GIFEncoder, quantize, applyPalette } = gifLib;
+  for (const [size, colors] of [[144, 128], [128, 96], [112, 64], [96, 48], [80, 32]]) {
+    const c = h('canvas', { width: size, height: size }), x = c.getContext('2d', { willReadFrequently: true }), out = GIFEncoder();
+    movie.frames.forEach((f, i) => { paint(x, size, f); const { data } = x.getImageData(0, 0, size, size), pal = quantize(data, colors); out.writeFrame(applyPalette(data, pal), size, size, { palette: pal, delay: movie.delays[i] }); });
+    out.finish(); const b = out.bytes(); if (b.length > 600000) continue;
+    let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
+    return 'data:image/gif;base64,' + btoa(s);
+  }
+  return null;
 }
 
 // ---------- Rhyme game ----------
 const sound = () => { ac ??= new AudioContext(); if (ac.state !== 'running') ac.resume(); return ac; };
-const rap = rhymeGame({ h, $, toast, face, store, volume, sound, send: (m) => send(m), state: () => st, secs: () => secs() });
+const rap = rhymeGame({ h, $, toast, face, store, volume, music, sound, send: (m) => send(m), state: () => st, secs: () => secs() });
+const fun = funStuff({ h, $, toast, send: (m) => send(m), state: () => st });
 const bomb = spellingBomb({ h, $, face, volume, sound, keySound, beep, sayWord, send: (m) => send(m), state: () => st, secs: () => secs() });
 const knockout = () => st.game === 'bee' && st.s.bMode !== 'points';
 const NAMES = { quiz: 'Quiz', bee: 'Spelling Bee', rap: 'Rhyme Game' };
@@ -194,6 +264,21 @@ async function create(game) {
 }
 // Two bright notes for your own correct answer, a softer ding when someone else gets it.
 const rightSound = () => { beep([784, 1047, 1568], 0.085); }, otherSound = () => { beep([659, 988], 0.07, 0.6); };
+// Pictures for the next few questions load ahead of time, so they are there the moment a question is.
+const ready = new Map(), flagUrl = (f) => `assets/flags/${f}.svg`;
+function soon(list) {
+  for (const a of list) {
+    if (ready.has(a)) { if (ready.get(a).done) send({ t: 'got', v: a }); continue; }
+    const at = a.indexOf(':'), kind = a.slice(0, at), v = a.slice(at + 1), r = { done: false }; ready.set(a, r);
+    const got = () => { r.done = true; send({ t: 'got', v: a }); };
+    if (kind === 'map') pack('maps').then(got, got);
+    else if (kind === 'clip') { r.audio = new Audio(); r.audio.preload = 'auto'; r.audio.src = v; r.done = true; } else {
+      const i = r.img = new Image(); i.fetchPriority = 'high'; i.src = kind === 'flag' ? flagUrl(v) : v;
+      i.decode().then(got, () => { if (i.complete && i.naturalWidth) got(); else { ready.delete(a); send({ t: 'got', v: a }); } });
+    }
+  }
+  while (ready.size > 24) ready.delete(ready.keys().next().value);
+}
 function receive(m) {
   if (m.t === 'state') {
     if (LOCAL && !room) return;
@@ -207,6 +292,8 @@ function receive(m) {
     render();
   } else if (m.t === 'mark') mark(m);
   else if (m.t === 'faces') gotFaces(m.v);
+  else if (m.t === 'soon') soon(m.v);
+  else if (m.t === 'react') fun.react(m);
   else if (m.t === 'hurry') rap.hurry();
   else if (m.t === 'voice') rap.voice(m);
   else if (m.t === 'typing') bomb.typing(m.v);
@@ -239,12 +326,13 @@ function listRooms(v) {
     h('button', { class: 'btn', onclick: () => join(r.code) }, 'Join'))) : [h('p', {}, 'None open right now. Create a room and turn on “Public room” to list it here.')]));
 }
 function enterRoom() {
+  if (store.get('ring', null)) send({ t: 'ring', v: store.get('ring', null) });
   $('home').hidden = true; $('room').hidden = false; $('log').replaceChildren(); stageKey = '';
   if (!LOCAL) { wanted = st.code; history.replaceState(null, '', '#' + st.code); }
   scrollTo(0, 0);
 }
 function goHome() {
-  st = null; wanted = null; faces.clear(); playNo++; player.pause(); stopSong(); rap.stop(true); window.speechSynthesis?.cancel();
+  st = null; wanted = null; faces.clear(); ready.clear(); fun.close(); playNo++; player.pause(); stopSong(); rap.stop(true); window.speechSynthesis?.cancel();
   if (LOCAL) { const r = room; room = null; r?.close(); } else { history.replaceState(null, '', location.pathname); send({ t: 'rooms' }); }
   $('home').hidden = false; $('room').hidden = true; $('headroom').replaceChildren(); document.body.className = ''; if ($('editor').open) $('editor').close();
 }
@@ -284,18 +372,35 @@ function render() {
 function scrollStage() { if (rap.has(st.phase) && $('stage').getBoundingClientRect().top < 0) $('stage').scrollIntoView(); }
 const invite = () => location.origin + location.pathname + '#' + st.code;
 async function copyLink() { try { await navigator.clipboard.writeText(invite()); toast('Invite link copied'); } catch { toast(invite()); } }
+// Going back ends the game, so the button turns red and says so. On a touch screen the first tap shows the warning.
+function backButton(over) {
+  const go = () => send({ t: 'stop' }); if (over) return h('button', { class: 'btn quiet', onclick: go }, 'Back to lobby');
+  let armed = 0, touch = false;
+  const b = h('button', { class: 'btn quiet back', 'aria-describedby': 'backwarn', onpointerdown: (e) => { touch = e.pointerType === 'touch'; }, onclick: () => {
+    if (touch && Date.now() > armed) { armed = Date.now() + 4000; b.classList.add('armed'); setTimeout(() => b.classList.remove('armed'), 4000); return; }
+    go();
+  } }, 'Back to lobby', h('span', { class: 'warn', id: 'backwarn', role: 'tooltip' }, 'This will end the current game for everyone!'));
+  return b;
+}
 let headKey = '';
 function renderHead() {
-  const key = [st.code, st.phase === 'lobby', isHost(), st.game].join();
+  const over = st.phase === 'over', key = [st.code, st.phase === 'lobby', over, isHost(), st.game].join();
   if (key === headKey && $('headroom').childElementCount) return;
   headKey = key;
   $('headroom').replaceChildren(...[
     !st.local && h('span', {}, 'Room ', h('b', {}, st.code)),
     !st.local && st.phase !== 'lobby' && h('button', { class: 'btn quiet', onclick: copyLink }, 'Copy invite link'),
-    isHost() && st.phase !== 'lobby' && h('button', { class: 'btn quiet', onclick: () => send({ t: 'stop' }) }, 'Back to lobby'),
+    isHost() && st.phase !== 'lobby' && backButton(over),
     isHost() && st.phase !== 'lobby' && h('select', { class: 'swap', 'aria-label': 'Change game', onchange: (e) => { if (e.target.value) send({ t: 'game', v: e.target.value }); } },
       h('option', { value: '' }, 'Change game'), ...Object.entries(NAMES).filter(([k]) => k !== st.game).map(([k, n]) => h('option', { value: k }, n))),
     st.phase === 'lobby' && h('button', { class: 'btn quiet', onclick: () => $('logo').click() }, 'Leave')].filter(Boolean));
+}
+// The same picture element is used again on every redraw, so GIFs keep playing.
+const dots = new Map();
+function kept(p) {
+  const old = dots.get(p.id), key = p.name + p.color;
+  if (old?.key === key) { ringOn(old.e, ringOf(p)); return old.e; }
+  const e = face(p); dots.set(p.id, { key, e }); return e;
 }
 function renderPlayers() {
   const knock = knockout();
@@ -316,9 +421,9 @@ function renderPlayers() {
     }
     if (bomb.on() && p.online && !p.out) [note, cls] = st.bomb.turn === p.id ? [st.phase === 'boom' ? 'Boom!' : 'Has the bomb', 'bad'] : ['', ''];
     if (rap.has(st.phase) && p.online) [note, cls] = rap.note(p);
-    return h('li', { class: `pl${p.id === st.me ? ' me' : ''}${p.online ? '' : ' off'}${live && p.out ? ' out' : ''}${live && p.ok && st.game !== 'rap' ? ' ok' : ''}` },
-      p.id === st.me ? h('button', { type: 'button', class: 'mine', title: 'Change your picture', 'aria-label': 'Change your picture', onclick: faceEditor }, face(p)) : face(p),
-      h('div', { style: 'display:grid' }, h('b', { title: p.name }, p.name), note && h('small', { class: cls }, note)),
+    return h('li', { class: `pl${p.id === st.me ? ' me' : ''}${p.online ? '' : ' off'}${live && p.out ? ' out' : ''}${live && p.ok && st.game !== 'rap' ? ' ok' : ''}`, 'data-id': p.id },
+      p.id === st.me ? h('button', { type: 'button', class: 'mine', title: 'Change your picture or border', 'aria-label': 'Change your picture or border', onclick: faceEditor }, kept(p)) : kept(p),
+      h('div', { style: 'display:grid' }, h('span', { class: 'nm' }, h('b', { title: p.name }, p.name), p.id === st.me && fun.button, fun.badge(p.id)), note && h('small', { class: cls }, note)),
       live && h('span', { class: 'pts' }, knock ? `${p.lives} ${p.lives === 1 ? 'life' : 'lives'}` : String(p.score)),
       isHost() && p.id !== st.me && !p.bot && h('span', { class: 'tools' },
         h('button', { onclick: () => send({ t: 'host', id: p.id }) }, 'Make host'), h('button', { onclick: () => send({ t: 'kick', id: p.id }) }, 'Remove')));
@@ -451,7 +556,7 @@ async function shrink(file) {
 const secs = () => Math.max(0, (deadline - performance.now()) / 1000);
 function drawCountdown() {
   if (st.game === 'bee') st.s.bDiff.forEach((d) => pack('voice-' + d).catch(() => {}));
-  else { if (st.s.qCats.includes('flags')) pack('flags').catch(() => {}); if (st.s.qCats.includes('outlines')) pack('maps').catch(() => {}); }
+  else { if (st.s.qCats.includes('outlines')) pack('maps').catch(() => {}); }
   beep([440]);
   return [h('div', { class: 'play' }, h('div', { class: 'show' }, h('h2', {}, 'Get ready'), h('div', { class: 'big3 secs' }, '3')))];
 }
@@ -469,23 +574,25 @@ function media(q) {
   if (m.quote) return h('blockquote', {}, `“${m.quote}”`);
   if (m.clip) {
     playSong(m.clip);
-    return h('button', { class: 'song', type: 'button', 'aria-label': 'Play the clip from the start', onclick: () => { playSong(m.clip, true); $('answer')?.focus(); } }, ...Array.from({ length: 9 }, (_, i) => h('i', { style: `animation-delay:${-i * 0.17}s` })));
+    const back = () => $('answer')?.focus();
+    setTimeout(paintSong);
+    return h('div', { class: 'songbox' }, h('button', { class: 'song', type: 'button', 'aria-label': 'Pause or play the music', onclick: () => { toggleSong(m.clip); back(); } }, ...Array.from({ length: 9 }, (_, i) => h('i', { style: `animation-delay:${-i * 0.17}s` }))),
+      h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', id: 'songplay', onclick: () => { toggleSong(m.clip); back(); } }, 'Pause music'), h('button', { class: 'btn quiet', type: 'button', onclick: () => { playSong(m.clip, true); back(); } }, 'From the start')));
   }
   if (m.pic) {
     const i = h('img', { class: 'pic', alt: 'Picture for this question' });
     i.onerror = () => { if (i.dataset.again) return slow(i); i.dataset.again = 1; setTimeout(() => { i.src = m.pic + '?2'; }, 600); };
     // Fill the space there is, without stretching small pictures too far.
-    i.onload = () => { const w = i.naturalWidth, r = w / i.naturalHeight; (i.closest('.picbox') ?? i).style.width = `min(100%, ${Math.round(Math.max(w * 1.8, 420))}px, calc(var(--pich) * ${r.toFixed(3)}))`; };
+    const fit = i.onload = () => { const w = i.naturalWidth, r = w / i.naturalHeight; (i.closest('.picbox') ?? i).style.width = `min(100%, ${Math.round(Math.max(w * 1.8, 420))}px, calc(var(--pich) * ${r.toFixed(3)}))`; };
     if (m.crop) i.style.clipPath = m.crop === 'top' ? 'inset(12% 0 0 0)' : 'inset(0 0 14% 0)';
-    i.src = m.pic;
+    i.fetchPriority = 'high'; i.decoding = 'sync'; i.src = m.pic; if (i.complete && i.naturalWidth) queueMicrotask(fit);
     // Some pictures have their own name in them. It stays blurred until the answer is out.
     if (m.hide && st.phase !== 'reveal') return h('div', { class: 'picbox' }, i, ...m.hide.map(([l, t, w, e]) => h('span', { style: `left:${l}%;top:${t}%;width:${w}%;height:${e}%` })));
     return i;
   }
   if (m.flag) {
-    const i = h('img', { class: 'pic', alt: 'A flag', width: 640, height: 480, style: 'width:min(100%, 720px, calc(var(--pich) * 1.333));height:auto;object-fit:contain' });
-    pack('flags').then((f) => { i.src = 'data:image/webp;base64,' + f[m.flag]; }).catch(() => slow(i));
-    return i;
+    // Drawings, not photos, so every flag is equally sharp at any size.
+    return h('img', { class: 'pic flag', alt: 'A flag', width: 640, height: 480, decoding: 'sync', src: flagUrl(m.flag), onerror: (e) => slow(e.target) });
   }
   if (m.map) {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -586,7 +693,8 @@ let lastTick = 0;
 // ---------- Chat ----------
 function chatLine(m) {
   const log = $('log'), end = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-  log.append(m.id ? h('p', {}, h('b', {}, m.name + ': '), m.v) : h('p', { class: 'sys' }, m.v));
+  const down = () => { log.scrollTop = log.scrollHeight; };
+  log.append(m.gif ? h('p', {}, h('b', {}, m.name + ': '), h('img', { class: 'chatgif', src: m.gif, alt: 'GIF', onload: () => { if (end) down(); }, onerror: (e) => e.target.replaceWith('(GIF did not load)') })) : m.id ? h('p', {}, h('b', {}, m.name + ': '), m.v) : h('p', { class: 'sys' }, m.v));
   while (log.childElementCount > 150) log.firstChild.remove();
   if (end) log.scrollTop = log.scrollHeight;
 }
@@ -605,3 +713,5 @@ else {
   setInterval(() => { if (!st && document.visibilityState === 'visible') send({ t: 'rooms' }); }, 5000);
 }
 startPet({ h, $, store });
+// The top bar stays in view. Other things that stick need to know how tall it is.
+new ResizeObserver(([e]) => document.documentElement.style.setProperty('--head', Math.ceil(e.target.getBoundingClientRect().height) + 'px')).observe(document.querySelector('header'));

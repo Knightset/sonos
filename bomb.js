@@ -21,10 +21,10 @@ export function spellingBomb({ h, $, send, state, secs, face, sayWord, keySound,
     turnSeen = ''; places = new Map();
     const bomb = h('button', { type: 'button', class: 'bomb', id: 'bomb', 'aria-label': 'Hear the word again', onclick: () => { send({ t: 'replay' }); $('answer')?.focus(); } }); bomb.innerHTML = BOMB; bomb.append(h('b', { id: 'fusetime' }), h('i', { id: 'gain', 'aria-hidden': 'true' }));
     const blast = h('div', { class: 'blast', id: 'blast', hidden: true }); blast.innerHTML = BLAST;
-    const arrow = h('div', { class: 'arrow', id: 'arrow', 'aria-hidden': 'true' }); arrow.innerHTML = '<svg viewBox="0 0 40 60"><path d="M20 2l18 26H27v30H13V28H2z" fill="var(--hot)"/></svg>';
+    const arrow = h('div', { class: 'arrow', id: 'arrow', 'aria-hidden': 'true' }); arrow.innerHTML = '<svg viewBox="0 0 64 100"><path d="M32 5L59 45H43V94H21V45H5z" fill="var(--hot)" stroke="#fff" stroke-width="6" stroke-linejoin="round"/></svg>';
     const again = h('button', { type: 'button', class: 'again', id: 'again', 'aria-label': 'Hear the word again', title: 'Hear the word again', onclick: () => $('bomb').click() });
     again.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M12 36h20l26-22v72L32 64H12z" fill="currentColor"/><path d="M69 34q14 16 0 32M81 22q26 28 0 56" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/></svg>';
-    return [h('div', { class: 'play bombing' }, h('p', { class: 'def', id: 'bombdef' }),
+    return [h('div', { class: 'play bombing' }, h('div', { class: 'whose', id: 'whose', role: 'status' }), h('p', { class: 'def', id: 'bombdef' }),
       h('div', { class: 'ring', id: 'ring' }, arrow, bomb, blast, again, h('b', { id: 'rightword', hidden: true })),
       h('form', { class: 'answer', id: 'form', onsubmit: (e) => { e.preventDefault(); const v = $('answer').value.trim(); if (v && mine()) { clearTimeout(waiting); send({ t: 'guess', v }); $('answer').select(); } } },
         h('input', { id: 'answer', maxLength: 60, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: false, enterKeyHint: 'send', 'aria-label': 'Your spelling', oninput: (e) => { keySound(e.target.value.length, e.inputType?.startsWith('delete')); share(e.target.value); const t = seat(state().me)?.querySelector('.typed'); if (t) t.textContent = e.target.value; } }),
@@ -40,7 +40,7 @@ export function spellingBomb({ h, $, send, state, secs, face, sayWord, keySound,
       let q = places.get(id);
       if (!q) { const el = h('div', { class: 'seat' }, face(p), h('b', {}, p.name), h('span', { class: 'hearts' }), h('span', { class: 'typed' })); ring.append(el); places.set(id, q = { el }); }
       // You always sit at the bottom.
-      const a = Math.PI / 2 + (i - at) * 2 * Math.PI / n; q.x = 50 + 41 * Math.cos(a); q.y = 49 + 42 * Math.sin(a);
+      const a = Math.PI / 2 + (i - at) * 2 * Math.PI / n; q.x = 50 + 41 * Math.cos(a); q.y = 50 + 38.5 * Math.sin(a);
       q.el.style.left = q.x + '%'; q.el.style.top = q.y + '%';
       q.el.classList.toggle('turn', id === s.bomb.turn); q.el.classList.toggle('out', p.out); q.el.classList.toggle('off', !p.online);
       const hearts = q.el.querySelector('.hearts'), text = p.out ? 'Out' : p.lives > 5 ? `${p.lives} ♥` : '♥'.repeat(p.lives); if (hearts.textContent !== text) hearts.textContent = text;
@@ -53,6 +53,12 @@ export function spellingBomb({ h, $, send, state, secs, face, sayWord, keySound,
     const want = Math.atan2((p.y - 50) * ring.clientHeight, (p.x - 50) * ring.clientWidth) * 180 / Math.PI + 90;
     angle += ((want - angle) % 360 + 540) % 360 - 180; // the short way round
     $('arrow').style.transform = `rotate(${angle}deg)`;
+    // The arrow floats in the gap between the bomb and the player, as big as the gap allows.
+    const dx = (p.x - 50) / 100 * ring.clientWidth, dy = (p.y - 50) / 100 * ring.clientHeight, far = Math.hypot(dx, dy), box = p.el, c = Math.abs(dx) / far, s = Math.abs(dy) / far;
+    const edge = Math.min(c ? box.offsetWidth / 2 / c : 1e9, s ? box.offsetHeight / 2 / s : 1e9), bomb = $('bomb').offsetWidth / 2 || 80, below = dy > 0 && s > 0.8;
+    const again = $('again'), side = far - edge - bomb < 120; again.classList.toggle('side', side);
+    const gap = far - edge - bomb, from = bomb + (below && !side ? 52 : gap < 90 ? 8 : 20), room = far - edge - from - 4, long = Math.max(46, Math.min(112, room)), svg = $('arrow').firstChild;
+    svg.style.height = long + 'px'; svg.style.width = long * 0.64 + 'px'; svg.style.left = -long * 0.32 + 'px'; svg.style.top = -(from + long + Math.max(0, Math.min(26, (room - long) / 2))) + 'px';
   }
   function update() {
     const s = state(), key = s.phase + s.round, i = $('answer'), boom = s.phase === 'boom', who = s.players.find((p) => p.id === s.bomb.turn), fresh = key !== turnSeen;
@@ -61,13 +67,15 @@ export function spellingBomb({ h, $, send, state, secs, face, sayWord, keySound,
       $('form').className = 'answer'; $('fb').className = 'fb'; $('fb').textContent = '';
       const up = $('gain'); up.className = ''; up.textContent = ''; $('rightword').textContent = boom ? s.q.answer : '';
       if (!boom && s.bomb.last?.gain > 0) { up.textContent = `+${s.bomb.last.gain}`; void up.offsetWidth; up.className = 'up'; }
-      if (boom) boomSound(); else { i.value = ''; sayWord(s.q.media); }
-      i.readOnly = !mine(); i.placeholder = mine() ? 'Your turn! Spell the word' : boom ? '' : `${who?.name ?? 'Someone'} is spelling…`;
+      if (boom) boomSound(); else { i.value = ''; if (mine()) beep([660, 880, 1175], 0.07); sayWord(s.q.media); }
+      const w = $('whose'); w.className = 'whose' + (mine() ? ' me' : ''); w.textContent = boom ? 'Boom!' : mine() ? 'Your turn!' : `${who?.name ?? 'Someone'}’s turn`; void w.offsetWidth; w.classList.add('pop');
+      document.querySelector('.bombing').classList.toggle('myturn', mine());
+      i.readOnly = !mine(); i.placeholder = mine() ? 'Type the word here' : boom ? '' : `${who?.name ?? 'Someone'} is spelling…`;
       if (mine()) i.focus({ preventScroll: true });
       if (boom) i.value = '';
     }
     $('bomb').hidden = $('again').hidden = boom; $('blast').hidden = $('rightword').hidden = !boom; $('form').classList.toggle('waiting', !mine());
-    $('bombdef').replaceChildren(...(boom ? [h('span', {}, who?.out ? `${who.name} is out!` : `${who?.name ?? 'They'} lost a life`)] : [h('span', {}, s.q.def ?? (mine() ? 'Your turn' : 'Listen…')), s.q.n && h('small', {}, `${s.q.n} letters`)].filter(Boolean)));
+    $('bombdef').replaceChildren(...(boom ? [h('span', {}, who?.out ? `${who.name} is out!` : `${who?.name ?? 'They'} lost a life`)] : [h('span', {}, s.q.def ?? 'Listen…'), s.q.n && h('small', {}, `${s.q.n} letters`)].filter(Boolean)));
     seats(); aim();
   }
   function frame() {

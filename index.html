@@ -11,14 +11,19 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23f2452f'/%3E%3Cpath d='M7 14h18a9 10 0 0 1-18 0z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;700;900&display=swap">
 <link rel="stylesheet" href="style.css">
+<link rel="preconnect" href="https://thumb.wikimedia.org">
+<link rel="preconnect" href="https://shared.akamai.steamstatic.com">
+<link rel="preconnect" href="https://static.tvmaze.com">
+<link rel="preconnect" href="https://static.wikia.nocookie.net">
 </head>
 <body>
 <header>
   <button id="logo" class="logo" aria-label="sonos, back to start">sonos</button>
   <div id="headroom"></div>
-  <div id="petbox"><button id="petbtn" class="key" type="button" aria-haspopup="true" aria-expanded="false" title="Choose a pet"><canvas id="peticon" width="24" height="20" aria-hidden="true"></canvas><span>Pet</span></button><div id="petmenu" role="menu" hidden></div></div>
+  <div id="petbox"><button id="petbtn" class="key" type="button" aria-haspopup="true" aria-expanded="false" title="Choose a pet"><canvas id="peticon" width="24" height="20" aria-hidden="true"></canvas><span>Pet</span></button></div>
   <button id="typing" class="key" type="button" aria-pressed="true"><svg viewBox="0 0 32 24" aria-hidden="true"><rect x="1.5" y="3.5" width="29" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M7 9h2M12 9h2M17 9h2M22 9h2M10 15.5h12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path class="cut" d="M4 23L28 1" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span>Typing sound</span></button>
-  <label class="vol" title="Volume"><span>Volume</span><input id="volume" type="range" min="0" max="100" value="80"></label>
+  <label class="vol" title="Sound effects and voices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3z" fill="currentColor"/><path d="M16.5 8.5q3 3.5 0 7M19 5.5q6 6.5 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Sounds</span><input id="volume" type="range" min="0" max="100" value="80" aria-label="Sound effects volume"></label>
+  <label class="vol" title="Songs and beats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="3.2" fill="currentColor"/><circle cx="17.5" cy="16" r="3.2" fill="currentColor"/></svg><span>Music</span><input id="music" type="range" min="0" max="100" value="80" aria-label="Music volume"></label>
 </header>
 
 <main id="home">
@@ -44,7 +49,7 @@
     <article class="door rap">
       <img src="assets/cat-rap.jpg" alt="A cat in headphones singing into a microphone" class="cat">
       <h1>Rhyme Game</h1>
-      <p>Freestyle on the same beat, ending each line on a given word. Then vote for the best.</p>
+      <p>Freestyle on the same beat, using the word you’re given in each line. Then vote for the best.</p>
       <button class="btn big" data-new="rap">Create a rhyme room</button>
     </article>
   </section>
@@ -55,11 +60,13 @@
 <main id="room" hidden>
   <aside id="people"><h2 id="peoplehead">Players</h2><ol id="players"></ol></aside>
   <section id="stage"></section>
-  <aside id="chat"><h2>Chat</h2><div id="log" role="log"></div><form id="chatform"><input id="chatin" maxlength="200" placeholder="Say something" aria-label="Chat message" autocomplete="off"></form></aside>
+  <aside id="chat"><h2>Chat</h2><div id="log" role="log"></div><form id="chatform"><input id="chatin" maxlength="200" placeholder="Say something" aria-label="Chat message" autocomplete="off"><button type="button" id="gifbtn" aria-haspopup="dialog" aria-expanded="false" title="Send a GIF">GIF</button></form></aside>
 </main>
+<div id="petmenu" role="group" aria-label="Choose a pet" hidden></div>
 <dialog id="editor"></dialog>
 <div id="toast" role="status" hidden></div>
 <script>window.BLURT_LOCAL = false; window.BLURT_P2P = true;</script>
+<script src="config.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

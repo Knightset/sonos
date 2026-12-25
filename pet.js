@@ -4,7 +4,9 @@
 // Each frame is drawn as text, one letter per pixel, facing right. The eyes are added on top so they can look around.
 const PETS = {
   cat: {
-    name: 'Cat', speed: 34, colors: { k: '#4a2413', o: '#f6a04d', d: '#d9752b', w: '#fff3e0', p: '#ff9aa8' }, eyes: [[14, 6], [19, 6]],
+    name: 'Cat', speed: 34, coats: [
+      { k: '#4a2413', o: '#f6a04d', d: '#d9752b', w: '#fff3e0', p: '#ff9aa8' }, { k: '#17171f', o: '#4b4b5c', d: '#33333f', w: '#d9d9e6', p: '#ff9aa8' }, { k: '#43434f', o: '#f7f5f2', d: '#cfccd6', w: '#ffffff', p: '#ffa8b5' },
+      { k: '#39424f', o: '#9fb0c4', d: '#7489a3', w: '#eef3f8', p: '#ffa8b5' }, { k: '#4b3322', o: '#ecd4ac', d: '#8a6243', w: '#fff6e6', p: '#ff9aa8' }, { k: '#5b2150', o: '#ff9ddc', d: '#e667b9', w: '#fff0fa', p: '#ff5d8f' }, { k: '#1d3f6b', o: '#7fc4ff', d: '#4b97e0', w: '#eef8ff', p: '#ff9aa8' }], eyes: [[14, 6], [19, 6]],
     top: [
       '.............kk....kk.',
       '.............kok..kok.',
@@ -55,7 +57,9 @@ const PETS = {
     ],
   },
   crab: {
-    name: 'Crab', speed: 46, sideways: true, colors: { k: '#7d1d14', o: '#f0503c', d: '#c93a27', w: '#fff1ea', p: '#ff9b85' }, eyes: [[7, 2], [13, 2]],
+    name: 'Crab', speed: 46, sideways: true, coats: [
+      { k: '#7d1d14', o: '#f0503c', d: '#c93a27', w: '#fff1ea', p: '#ff9b85' }, { k: '#123a66', o: '#3f92ee', d: '#2a6fc2', w: '#eef7ff', p: '#8fc6ff' }, { k: '#1d5130', o: '#52c878', d: '#349a57', w: '#f0fff4', p: '#a5ecba' },
+      { k: '#7a4a05', o: '#ffc23d', d: '#dd9716', w: '#fffaea', p: '#ffe08f' }, { k: '#43206e', o: '#a774f0', d: '#8150c9', w: '#f8f2ff', p: '#d3b5ff' }, { k: '#7a1f55', o: '#ff7ec0', d: '#dd539b', w: '#fff0f8', p: '#ffbfe0' }, { k: '#1b1b24', o: '#5a5a6e', d: '#3f3f4f', w: '#f2f2f8', p: '#8c8ca3' }], eyes: [[7, 2], [13, 2]],
     top: [
       'oo.oo............oo.oo',
       'ookoo.kkkk..kkkk.ookoo',
@@ -81,7 +85,9 @@ const PETS = {
     ],
   },
   axolotl: {
-    name: 'Axolotl', speed: 24, colors: { k: '#7a2d52', o: '#ffb7cf', d: '#f58db4', w: '#ffe3ec', p: '#e8487f' }, eyes: [[12, 7], [17, 7]],
+    name: 'Axolotl', speed: 24, coats: [
+      { k: '#7a2d52', o: '#ffb7cf', d: '#f58db4', w: '#ffe3ec', p: '#e8487f' }, { k: '#6a4a10', o: '#ffe08a', d: '#f2bf4b', w: '#fff7dc', p: '#ff8a5c' }, { k: '#1d1d2b', o: '#5b5878', d: '#43405e', w: '#8f8bb0', p: '#a05cff' },
+      { k: '#1c4a63', o: '#9be4f5', d: '#5fbfdc', w: '#e6fbff', p: '#3f86ff' }, { k: '#25543a', o: '#a8ebb8', d: '#6fcb8a', w: '#eafff0', p: '#ff7a9c' }, { k: '#4a2d78', o: '#d0b3ff', d: '#a986ec', w: '#f3eaff', p: '#ff5dc8' }, { k: '#5c5c6b', o: '#ffffff', d: '#dcdce6', w: '#ffffff', p: '#ff6f91' }], eyes: [[12, 7], [17, 7]],
     top: [
       '......................', '......................',
       '..........pp......pp..',
@@ -108,9 +114,13 @@ const PETS = {
   },
 };
 const W = 22, H = 18, PX = 3;
+for (const p of Object.values(PETS)) p.colors = p.coats[0];
 
 export function startPet({ h, $, store }) {
   let kind = store.get('pet', 'cat');
+  // Each kind of pet remembers its own color.
+  const coat = store.get('coats', {}), dress = (id) => { const p = PETS[id]; p.colors = p.coats[(((coat[id] ?? 0) % p.coats.length) + p.coats.length) % p.coats.length]; };
+  Object.keys(PETS).forEach(dress);
   const el = h('canvas', { id: 'pet', width: W * PX, height: H * PX, role: 'img', hidden: true }), ctx = el.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)');
   document.body.append(el);
   const pointer = { x: -1, y: -1, at: 0 };
@@ -189,7 +199,12 @@ export function startPet({ h, $, store }) {
   addEventListener('pointermove', (e) => { pointer.x = e.clientX; pointer.y = e.clientY; pointer.at = performance.now(); if (pet.held) pet.held.moved ||= Math.hypot(e.clientX - pet.held.x, e.clientY - pet.held.y) > 5; }, { passive: true });
   el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); pointer.x = e.clientX; pointer.y = e.clientY; pet.held = { x: e.clientX, y: e.clientY, moved: false }; pet.on = null; el.classList.add('held'); });
   const drop = () => { if (!pet.held) return; pet.held = null; pet.vy = 0; pet.mode = 'sit'; el.classList.remove('held'); };
-  el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
+  // It likes to stand on the top bar. A plain click goes through it to whatever button is behind.
+  el.addEventListener('pointerup', (e) => {
+    const tap = pet.held && !pet.held.moved; drop(); if (!tap) return;
+    el.style.pointerEvents = 'none'; const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('button,a,select,input'); el.style.pointerEvents = '';
+    if (under) { under.focus?.(); under.click(); }
+  }); el.addEventListener('pointercancel', drop);
 
   // ---------- Choosing one ----------
   const menu = $('petmenu'), btn = $('petbtn');
@@ -199,14 +214,18 @@ export function startPet({ h, $, store }) {
     el.setAttribute('aria-label', PETS[id] ? `Your pet ${PETS[id].name.toLowerCase()}. Drag to move it` : '');
     if (PETS[id] && !had) { const r = home().e.getBoundingClientRect(); pet.x = innerWidth * rnd(0.3, 0.55); pet.y = r.bottom; land(home()); }
     icon($('peticon'), PETS[id] ? id : 'none'); btn.classList.toggle('none', !PETS[id]);
-    menu.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.id === id)));
+    menu.querySelectorAll('.pick').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.id === id)));
   }
-  const open = (on) => { menu.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
+  const open = (on) => { menu.hidden = !on; if (on) { const r = btn.getBoundingClientRect(); menu.style.top = r.bottom + 10 + 'px'; menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, r.right - menu.offsetWidth)) + 'px'; } btn.setAttribute('aria-expanded', String(on)); };
   menu.append(...[...Object.entries(PETS).map(([id, p]) => [id, p.name]), ['none', 'No pet']].map(([id, name]) => {
-    const c = h('canvas', { width: W * 3, height: H * 3, 'aria-hidden': 'true' }), b = h('button', { type: 'button', role: 'menuitemradio', onclick: () => { set(id); open(false); } }, c, name); b.dataset.id = id; icon(c, id); return b;
+    const c = h('canvas', { width: W * 3, height: H * 3, 'aria-hidden': 'true' }), b = h('button', { type: 'button', class: 'pick', role: 'radio', onclick: () => { set(id); open(false); } }, c, name); b.dataset.id = id; icon(c, id);
+    if (!PETS[id]) return h('div', { class: 'petcard' }, b);
+    const turn = (by) => { coat[id] = ((coat[id] ?? 0) + by + PETS[id].coats.length) % PETS[id].coats.length; store.set('coats', coat); dress(id); icon(c, id); set(id); };
+    const arrow = (by, label, d) => { const a = h('button', { type: 'button', class: 'turn', 'aria-label': `${label} color for the ${name.toLowerCase()}`, title: `${label} color`, onclick: () => turn(by) }); a.innerHTML = `<svg viewBox="0 0 12 20" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`; return a; };
+    return h('div', { class: 'petcard' }, arrow(-1, 'Previous', 'M9 3L3 10l6 7'), b, arrow(1, 'Next', 'M3 3l6 7-6 7'));
   }));
   btn.onclick = (e) => { e.stopPropagation(); open(menu.hidden); };
-  addEventListener('pointerdown', (e) => { if (!menu.hidden && !e.target.closest('#petbox')) open(false); });
+  addEventListener('pointerdown', (e) => { if (!menu.hidden && !e.target.closest('#petbox,#petmenu')) open(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape') open(false); });
   $('peticon').width = W * 2; $('peticon').height = H * 2;
   const first = PETS[kind] ? kind : 'none'; kind = 'none'; set(first);
