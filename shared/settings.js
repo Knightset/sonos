@@ -62,6 +62,7 @@ export const SETTINGS = [
   { key: 'rDiff', game: 'rap', group: 'Rhymes', type: 'multi', basic: true, label: 'Word difficulty', options: { easy: 'Easy', medium: 'Medium', hard: 'Hard' }, def: ['easy', 'medium'] },
   { key: 'rLines', game: 'rap', group: 'Length', type: 'range', basic: true, label: 'Lines per rap', min: 4, max: 16, step: 4, def: 8 },
   { key: 'rRounds', game: 'rap', group: 'Length', type: 'range', basic: true, label: 'Rounds', min: 1, max: 10, step: 1, def: 2 },
+  { key: 'rTime', game: 'rap', group: 'Length', type: 'select', basic: true, label: 'Time to record', help: 'Everyone records in their own time, as often as they like', options: { 0: 'No limit', 60: '1 min', 120: '2 min', 180: '3 min', 300: '5 min' }, def: '0' },
   { key: 'rVote', game: 'rap', group: 'Voting', type: 'select', label: 'Voting', options: { best: 'Pick the best', stars: 'Rate 1 to 5' }, def: 'best' },
   { key: 'rVoteTime', game: 'rap', group: 'Voting', type: 'range', label: 'Time to vote', min: 10, max: 90, step: 5, unit: 's', def: 30 },
 

@@ -1,6 +1,7 @@
 import { SETTINGS, CATEGORIES } from './shared/settings.js';
 import { rhymeGame } from './rap.js';
 import { spellingBomb } from './bomb.js';
+import { startPet } from './pet.js';
 
 const LOCAL = window.BLURT_LOCAL;
 // Without a server (GitHub Pages), rooms run in the browser of whoever creates them. See net.js.
@@ -110,10 +111,50 @@ async function sayWord(media) {
   }
 }
 
+// ---------- Profile pictures ----------
+// The colored circle with someone's first letter, or their own picture. `faces` holds the pictures, by player.
+const faces = new Map(), mugOf = (p) => faces.get(p.id) ?? (p.id === st?.me ? store.get('face', null) : null);
+const fill = (e, src, name) => e.replaceChildren(src ? h('img', { src, alt: '', draggable: false }) : [...(name || '?')][0].toUpperCase());
+function face(p, cls = '') { const e = h('span', { class: `dot ${cls}`, style: `background:${COLORS[p.color ?? 0]}` }); e.dataset.who = p.id ?? ''; e.dataset.name = p.name; fill(e, mugOf(p), p.name); return e; }
+function gotFaces(v) {
+  for (const [id, src] of Object.entries(v)) { if (src) faces.set(id, src); else faces.delete(id); }
+  document.querySelectorAll('.dot[data-who]').forEach((e) => { if (e.dataset.who in v) fill(e, faces.get(e.dataset.who), e.dataset.name); });
+}
+function setMyFace(v) {
+  store.set('face', v); paintMug(); if (st) { if (v) faces.set(st.me, v); else faces.delete(st.me); send({ t: 'face', v }); }
+}
+function paintMug() { fill($('mug'), store.get('face', null), $('name').value.trim() || '+'); $('mugtext').textContent = store.get('face', null) ? 'Change picture' : 'Add a picture'; }
+// Pick a file, then drag and zoom until the part you want is in the circle.
+function faceEditor() {
+  const d = $('editor'), SIZE = 300, OUT = 192, c = h('canvas', { width: SIZE * 2, height: SIZE * 2, class: 'crop', tabIndex: 0, 'aria-label': 'Drag to move the picture' }), x = c.getContext('2d');
+  let img = null, zoom = 1, px = 0, py = 0, held = null;
+  const scale = () => SIZE / Math.min(img.width, img.height) * zoom;
+  const clamp = () => { const w = img.width * scale() / 2 - SIZE / 2, q = img.height * scale() / 2 - SIZE / 2; px = Math.max(-w, Math.min(w, px)); py = Math.max(-q, Math.min(q, py)); };
+  const paint = (ctx, size) => { const k = size / SIZE * scale(); ctx.imageSmoothingQuality = 'high'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size); ctx.drawImage(img, size / 2 + px * size / SIZE - img.width * k / 2, size / 2 + py * size / SIZE - img.height * k / 2, img.width * k, img.height * k); };
+  const show = () => { if (!img) return; clamp(); paint(x, SIZE * 2); };
+  const slider = h('input', { type: 'range', id: 'cropzoom', min: 1, max: 4, step: 0.01, value: 1, 'aria-label': 'Zoom', oninput: (e) => { const was = zoom; zoom = +e.target.value; px *= zoom / was; py *= zoom / was; show(); } });
+  const tools = h('div', { class: 'croptools', hidden: true }, c, h('label', { class: 'zoom' }, 'Zoom', slider), h('p', {}, 'Drag the picture to move it.'));
+  c.onpointerdown = (e) => { held = [e.clientX, e.clientY]; c.setPointerCapture(e.pointerId); };
+  c.onpointermove = (e) => { if (!held) return; const k = SIZE / c.clientWidth; px += (e.clientX - held[0]) * k; py += (e.clientY - held[1]) * k; held = [e.clientX, e.clientY]; show(); };
+  c.onpointerup = c.onpointercancel = () => { held = null; };
+  c.onwheel = (e) => { e.preventDefault(); slider.value = Math.max(1, Math.min(4, zoom * (e.deltaY < 0 ? 1.08 : 0.926))); slider.dispatchEvent(new Event('input')); };
+  c.onkeydown = (e) => { const m = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[e.key]; if (m) { e.preventDefault(); px += m[0]; py += m[1]; show(); } };
+  const save = h('button', { class: 'btn hot', id: 'cropsave', disabled: true, onclick: () => {
+    const o = h('canvas', { width: OUT, height: OUT }); paint(o.getContext('2d'), OUT);
+    let q = 0.88, v; do { v = o.toDataURL('image/jpeg', q); q -= 0.12; } while (v.length > 55000 && q > 0.2);
+    setMyFace(v); d.close();
+  } }, 'Save');
+  d.replaceChildren(h('h2', {}, 'Your profile picture'), h('label', { class: 'btn quiet filebtn' }, 'Choose a picture', h('input', { type: 'file', id: 'facefile', accept: 'image/*', onchange: async (e) => {
+    const f = e.target.files[0]; if (!f) return; const url = URL.createObjectURL(f);
+    try { const i = new Image(); i.src = url; await i.decode(); if (!i.width) throw Error(); img = i; zoom = 1; px = py = 0; slider.value = 1; tools.hidden = false; save.disabled = false; show(); } catch { toast('That file could not be read as a picture.'); }
+  } })), tools, h('div', { class: 'row end' }, store.get('face', null) && h('button', { class: 'btn quiet', onclick: () => { setMyFace(null); d.close(); } }, 'Remove picture'), h('button', { class: 'btn quiet', onclick: () => d.close() }, 'Cancel'), save));
+  d.showModal();
+}
+
 // ---------- Rhyme game ----------
 const sound = () => { ac ??= new AudioContext(); if (ac.state !== 'running') ac.resume(); return ac; };
-const rap = rhymeGame({ h, $, toast, COLORS, store, volume, sound, send: (m) => send(m), state: () => st, secs: () => secs() });
-const bomb = spellingBomb({ h, $, COLORS, volume, sound, keySound, beep, sayWord, send: (m) => send(m), state: () => st, secs: () => secs() });
+const rap = rhymeGame({ h, $, toast, face, store, volume, sound, send: (m) => send(m), state: () => st, secs: () => secs() });
+const bomb = spellingBomb({ h, $, face, volume, sound, keySound, beep, sayWord, send: (m) => send(m), state: () => st, secs: () => secs() });
 const knockout = () => st.game === 'bee' && st.s.bMode !== 'points';
 const NAMES = { quiz: 'Quiz', bee: 'Spelling Bee', rap: 'Rhyme Game' };
 
@@ -138,7 +179,7 @@ async function connect() {
     setTimeout(connect, Math.min(8000, 500 * 2 ** retry++));
   };
 }
-function join(code) { wanted = code; send({ t: 'join', code, name: myName(), token, again: st?.code === code }); }
+function join(code) { wanted = code; send({ t: 'join', code, name: myName(), face: store.get('face', null), token, again: st?.code === code }); }
 // The solo page keeps its photos in small bundles, loaded when first needed.
 async function soloPhoto(src) {
   const [bundle, name] = src.split('/'), data = (await pack('photos-' + bundle))[name];
@@ -146,10 +187,10 @@ async function soloPhoto(src) {
   return URL.createObjectURL(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }));
 }
 async function create(game) {
-  if (!LOCAL) return ws?.readyState === 1 ? send({ t: 'create', game, name: myName(), token }) : toast('Still connecting. Try again in a moment.');
+  if (!LOCAL) return ws?.readyState === 1 ? send({ t: 'create', game, name: myName(), face: store.get('face', null), token }) : toast('Still connecting. Try again in a moment.');
   const { Room } = await import('./shared/engine.js');
   room = new Room({ code: 'SOLO', game, local: true, photo: soloPhoto, send: (id, m) => { if (id !== 'me') return; const c = structuredClone(m); queueMicrotask(() => receive(c)); } });
-  room.join('me', myName());
+  room.join('me', myName(), store.get('face', null));
 }
 // Two bright notes for your own correct answer, a softer ding when someone else gets it.
 const rightSound = () => { beep([784, 1047, 1568], 0.085); }, otherSound = () => { beep([659, 988], 0.07, 0.6); };
@@ -165,6 +206,8 @@ function receive(m) {
     if (first) enterRoom();
     render();
   } else if (m.t === 'mark') mark(m);
+  else if (m.t === 'faces') gotFaces(m.v);
+  else if (m.t === 'hurry') rap.hurry();
   else if (m.t === 'voice') rap.voice(m);
   else if (m.t === 'typing') bomb.typing(m.v);
   else if (m.t === 'missed') bomb.missed(m.id, m.lost);
@@ -177,7 +220,8 @@ function receive(m) {
 
 // ---------- Front page ----------
 $('name').value = store.get('name', '');
-$('name').addEventListener('input', () => store.set('name', $('name').value));
+$('name').addEventListener('input', () => { store.set('name', $('name').value); paintMug(); });
+paintMug(); $('mugbtn').onclick = faceEditor;
 document.querySelectorAll('[data-new]').forEach((b) => {
   if (LOCAL) b.textContent = { quiz: 'Play the Quiz', bee: 'Play the Spelling Bee', rap: 'Try the Rhyme Game' }[b.dataset.new];
   b.onclick = () => create(b.dataset.new);
@@ -200,7 +244,7 @@ function enterRoom() {
   scrollTo(0, 0);
 }
 function goHome() {
-  st = null; wanted = null; playNo++; player.pause(); stopSong(); rap.stop(true); window.speechSynthesis?.cancel();
+  st = null; wanted = null; faces.clear(); playNo++; player.pause(); stopSong(); rap.stop(true); window.speechSynthesis?.cancel();
   if (LOCAL) { const r = room; room = null; r?.close(); } else { history.replaceState(null, '', location.pathname); send({ t: 'rooms' }); }
   $('home').hidden = false; $('room').hidden = true; $('headroom').replaceChildren(); document.body.className = ''; if ($('editor').open) $('editor').close();
 }
@@ -222,7 +266,7 @@ function render() {
   $('room').classList.toggle('nochat', st.local || !st.s.chat);
   renderHead(); renderPlayers();
   // The bomb stays on screen from turn to turn, so its arrow can swing around.
-  const key = bomb.on() ? 'bomb' : [st.phase === 'wait' ? 'ask' : st.phase, st.game, ['ask', 'wait', 'reveal'].includes(st.phase) || rap.has(st.phase) ? st.round : '', st.rap?.now ?? '', st.phase === 'lobby' ? isHost() : ''].join();
+  const key = bomb.on() ? 'bomb' : [st.phase === 'wait' ? 'ask' : st.phase, st.game, ['ask', 'wait', 'reveal'].includes(st.phase) || rap.has(st.phase) ? st.round : '', st.rap?.now ?? '', st.rap?.plays ?? '', st.phase === 'lobby' ? isHost() : ''].join();
   if (!st.q?.media?.clip) stopSong();
   if (key !== stageKey) {
     stageKey = key;
@@ -267,13 +311,13 @@ function renderPlayers() {
       else if (p.done) { note = st.game === 'bee' && p.id !== st.me ? 'Locked in' : 'Out of guesses'; }
       else if (p.guess) { note = p.guess; cls = 'bad'; } else note = '';
     } else if (st.phase === 'reveal') {
-      if (p.ok) { note = `${(p.ms / 1000).toFixed(1)}s, +${p.gain}`; cls = 'good'; }
+      if (p.ok) { note = (p.said && st.game === 'quiz' ? `“${p.said}” in ` : '') + `${(p.ms / 1000).toFixed(1)}s, +${p.gain}`; cls = 'good'; }
       else { note = (p.guess ?? 'No answer') + (p.gain < 0 ? `, ${p.gain}` : ''); cls = 'bad'; }
     }
     if (bomb.on() && p.online && !p.out) [note, cls] = st.bomb.turn === p.id ? [st.phase === 'boom' ? 'Boom!' : 'Has the bomb', 'bad'] : ['', ''];
     if (rap.has(st.phase) && p.online) [note, cls] = rap.note(p);
     return h('li', { class: `pl${p.id === st.me ? ' me' : ''}${p.online ? '' : ' off'}${live && p.out ? ' out' : ''}${live && p.ok && st.game !== 'rap' ? ' ok' : ''}` },
-      h('span', { class: 'dot', style: `background:${COLORS[p.color]}` }, [...p.name][0].toUpperCase()),
+      p.id === st.me ? h('button', { type: 'button', class: 'mine', title: 'Change your picture', 'aria-label': 'Change your picture', onclick: faceEditor }, face(p)) : face(p),
       h('div', { style: 'display:grid' }, h('b', { title: p.name }, p.name), note && h('small', { class: cls }, note)),
       live && h('span', { class: 'pts' }, knock ? `${p.lives} ${p.lives === 1 ? 'life' : 'lives'}` : String(p.score)),
       isHost() && p.id !== st.me && !p.bot && h('span', { class: 'tools' },
@@ -292,9 +336,9 @@ function drawLobby() {
     h('div', { class: 'tabs' }, ...Object.entries(NAMES).map(([k, n]) => h('button', { disabled: !host, 'aria-pressed': String(g === k), onclick: () => send({ t: 'game', v: k }) }, n))),
     !st.local && inviteBox(host),
     g === 'rap' && h('div', { class: 'sets' }, rap.micCheck()),
-    // Guests can't change settings, but they can listen to the beats.
-    h('div', { class: 'sets' }, ...list.filter((s) => s.look === 'beats').map(control)),
-    h('fieldset', { disabled: !host, class: 'sets' }, ...list.filter((s) => s.basic && s.look !== 'beats').map(control)),
+    // Guests can't change settings, but they can listen to the beats and look at the schemes.
+    h('div', { class: 'sets' }, ...list.filter((s) => ['beats', 'scheme'].includes(s.look)).map(control)),
+    h('fieldset', { disabled: !host, class: 'sets' }, ...list.filter((s) => s.basic && !['beats', 'scheme'].includes(s.look)).map(control)),
     h('details', { class: 'more', open: store.get('more', false), ontoggle: (e) => store.set('more', e.target.open) }, h('summary', {}, 'More options'),
       h('fieldset', { disabled: !host }, ...groups.map((gr) => h('div', {}, h('h3', {}, gr), h('div', { class: 'sets' }, ...rest.filter((s) => s.group === gr).map(control)))))),
     h('div', { class: 'go' }, h('span', { id: 'avail' }), host ? h('button', { class: 'btn hot big', id: 'start', onclick: () => { rap.quiet(); send({ t: 'start' }); } }, 'Start game') : h('b', {}, 'Waiting for the host to start')))];
@@ -317,7 +361,7 @@ function control(s) {
     h('input', { type: 'range', id, min: s.min, max: s.max, step: s.step, oninput: (e) => { $('out-' + s.key).textContent = e.target.value + (s.unit ?? ''); }, onchange: (e) => put(+e.target.value) }), h('output', { id: 'out-' + s.key })));
   if (s.look === 'beats') return row([label(h('small', {}, 'Press play to hear one. Slowest first.')), rap.beatList(s, put, isHost())], true);
   const pick = (k, n) => h('label', {}, h('input', { type: 'radio', name: s.key, value: k, onchange: () => put(k) }), n);
-  if (s.look === 'scheme') return row([label(), h('div', { class: 'schemes' }, h('div', { class: 'chips stack' }, ...Object.entries(s.options).map(([k, n]) => pick(k, n))), h('div', { id: 'examplebox' }))], true);
+  if (s.look === 'scheme') return row([label(h('small', {}, isHost() ? 'Lines with the same color rhyme.' : 'Lines with the same color rhyme. Press any of them to see an example.')), rap.schemeList(put, isHost())], true);
   if (s.look === 'modes') return row([label(), h('div', { class: 'modes' }, ...Object.entries(s.options).map(([k, n]) => pick(k, h('span', {}, h('b', {}, n), h('small', {}, s.helps[k])))))], true);
   if (s.type === 'select') {
     const mine = s.key === 'qCustom' || s.key === 'bCustom', all = Object.entries(s.options).sort((a, b) => (a[0] === '0' && s.key !== 'bReplays') - (b[0] === '0' && s.key !== 'bReplays'));
@@ -340,10 +384,9 @@ function updateLobby() {
     if (s.type === 'multi') box.querySelectorAll('input').forEach((i) => { i.checked = v.includes(i.value); });
     else if (s.type === 'toggle') $('set-' + s.key).checked = v;
     else if (s.look === 'beats') box.querySelectorAll('.beat').forEach((b) => { const on = b.dataset.id === v; b.classList.toggle('chosen', on); b.querySelector('.pickbeat').setAttribute('aria-pressed', String(on)); });
-    else if (s.type === 'select') {
-      box.querySelectorAll('[type=radio]').forEach((i) => { i.checked = i.value === v; });
-      if (s.look === 'scheme' && $('examplebox').dataset.k !== v) { $('examplebox').dataset.k = v; $('examplebox').replaceChildren(rap.schemeBox(v)); }
-    } else if (!$('set-' + s.key).matches(':active')) { $('set-' + s.key).value = v; $('out-' + s.key).textContent = v + (s.unit ?? ''); }
+    else if (s.look === 'scheme') rap.paintSchemes();
+    else if (s.type === 'select') box.querySelectorAll('[type=radio]').forEach((i) => { i.checked = i.value === v; });
+    else if (!$('set-' + s.key).matches(':active')) { $('set-' + s.key).value = v; $('out-' + s.key).textContent = v + (s.unit ?? ''); }
   }
   document.querySelectorAll('.more fieldset>div').forEach((d) => { d.hidden = ![...d.querySelectorAll('.set')].some((x) => !x.hidden); });
   if (st.game === 'rap') { $('avail').textContent = st.local ? 'On your own you can record and listen back. Voting needs friends, in the full website.' : st.players.length < 3 ? 'Best with three or more players' : 'Everyone raps on the same beat'; return; }
@@ -460,7 +503,7 @@ function drawAsk() {
     const b = h('button', { class: 'say', id: 'replay', 'aria-label': 'Hear the word again', onclick: () => { send({ t: 'replay' }); $('answer')?.focus(); } }); b.innerHTML = SPEAKER;
     show = h('div', { class: 'show' }, b, h('p', { id: 'replays' }), q.def && h('h2', {}, q.def), q.n && h('p', { class: 'hint' }, `${q.n} letters`));
     if (st.left > 1500) sayWord(q.media);
-  } else show = h('div', { class: 'show' + (pic || q.clues ? '' : ' text') }, h('h2', {}, q.text), pic, q.clues && h('ol', { class: 'clues', id: 'clues' }), h('p', { class: 'hint', id: 'hint' }));
+  } else show = h('div', { class: 'show' + (pic || q.clues ? '' : ' text') }, h('h2', {}, q.text), q.about && h('p', { class: 'about' }, h('b', {}, 'Hint: '), q.about), pic, q.clues && h('ol', { class: 'clues', id: 'clues' }), h('p', { class: 'hint', id: 'hint' }));
   return [h('div', { class: 'bar' }, h('i', { id: 'bar' })), h('div', { class: 'play' },
     h('div', { class: 'meta' }, h('span', {}, where()), h('span', { class: 'secs' }), h('span', {}, what())), show,
     mine?.out ? h('p', { class: 'yours' }, 'You’re out. Watch how the rest do.') : h('form', { class: 'answer', id: 'form', onsubmit: (e) => {
@@ -561,3 +604,4 @@ else {
   addEventListener('hashchange', () => { const c = linked(); if (c && c !== st?.code) join(c); });
   setInterval(() => { if (!st && document.visibilityState === 'visible') send({ t: 'rooms' }); }, 5000);
 }
+startPet({ h, $, store });

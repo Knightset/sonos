@@ -4,7 +4,7 @@ const BOMB = `<svg viewBox="0 0 200 200" aria-hidden="true">
 <g class="spark"><path d="M170 8l5 13 13-5-7 12 13 6-14 4 5 14-12-8-7 13-2-15-15 2 11-10-11-10 15 0z" fill="#ffc83d"/><circle cx="169" cy="31" r="6" fill="#fff6d8"/></g>
 <path d="M112 42l26 14-9 17-26-14z" fill="#4a4a58"/><circle cx="96" cy="116" r="74" fill="#2c2c36"/><circle cx="96" cy="116" r="74" fill="none" stroke="#565666" stroke-width="5"/><path d="M46 96q8-28 34-36" fill="none" stroke="#8c8c9e" stroke-width="9" stroke-linecap="round"/></svg>`;
 const BLAST = '<svg viewBox="0 0 200 200" aria-hidden="true"><path d="M100 4l18 44 42-28-14 48 50 6-42 28 34 40-50-8-2 52-36-38-36 38-2-52-50 8 34-40-42-28 50-6-14-48 42 28z" fill="#ff4f38"/><path d="M100 48l11 27 26-15-9 29 30 5-26 17 19 24-30-5-2 31-19-23-19 23-2-31-30 5 19-24-26-17 30-5-9-29 26 15z" fill="#ffc83d"/></svg>';
-export function spellingBomb({ h, $, send, state, secs, COLORS, sayWord, keySound, beep, sound, volume }) {
+export function spellingBomb({ h, $, send, state, secs, face, sayWord, keySound, beep, sound, volume }) {
   let turnSeen = '', angle = -90, places = new Map(), ticked = 0, sent = 0, waiting = null;
   const mine = () => state().bomb.turn === state().me && state().phase === 'bomb';
   function boomSound() {
@@ -38,7 +38,7 @@ export function spellingBomb({ h, $, send, state, secs, COLORS, sayWord, keySoun
     ids.forEach((id, i) => {
       const p = s.players.find((x) => x.id === id); if (!p) return;
       let q = places.get(id);
-      if (!q) { const el = h('div', { class: 'seat' }, h('span', { class: 'dot', style: `background:${COLORS[p.color]}` }, [...p.name][0].toUpperCase()), h('b', {}, p.name), h('span', { class: 'hearts' }), h('span', { class: 'typed' })); ring.append(el); places.set(id, q = { el }); }
+      if (!q) { const el = h('div', { class: 'seat' }, face(p), h('b', {}, p.name), h('span', { class: 'hearts' }), h('span', { class: 'typed' })); ring.append(el); places.set(id, q = { el }); }
       // You always sit at the bottom.
       const a = Math.PI / 2 + (i - at) * 2 * Math.PI / n; q.x = 50 + 41 * Math.cos(a); q.y = 49 + 42 * Math.sin(a);
       q.el.style.left = q.x + '%'; q.el.style.top = q.y + '%';

@@ -159,7 +159,7 @@ export class PeerSocket {
     peer.on('disconnected', () => setTimeout(() => { if (!peer.destroyed && peer.disconnected) peer.reconnect(); }, 2000));
     peer.on('connection', (l) => this.guest(room, lines, l));
     this.pulse = setInterval(() => { for (const [id, l] of lines) { if (Date.now() - l.heard > QUIET) { lines.delete(id); l.close(); room.drop(id); } else if (l.open) l.send('{"t":"ping"}'); } }, 5000);
-    room.join(this.me, m.name);
+    room.join(this.me, m.name, m.face);
   }
   guest(room, lines, l) {
     let id = null, tokens = 30, last = Date.now();
@@ -180,7 +180,7 @@ export class PeerSocket {
         const refuse = (v) => { l.send(JSON.stringify({ t: 'error', v, home: true })); setTimeout(() => l.close(), 500); };
         if (who === this.me) return refuse('You are already in this room.');
         lines.set(who, l);
-        const problem = room.join(who, m.name);
+        const problem = room.join(who, m.name, m.face);
         if (problem) { if (before) lines.set(who, before); else lines.delete(who); return refuse(problem); }
         id = who;
         if (before && before !== l) before.close();

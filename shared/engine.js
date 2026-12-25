@@ -83,8 +83,7 @@ const BOTS = ['Biscuit', 'Doodle', 'Pickle', 'Waffle', 'Noodle', 'Turnip'];
 const SKILL = { low: [0.35, 0.6, 0.95], mid: [0.6, 0.4, 0.8], high: [0.85, 0.2, 0.55] };
 const COLORS = 12;
 const GAMES = ['quiz', 'bee', 'rap'];
-// How long the blocks are on screen before the count-in, in milliseconds.
-const SETTLE = 2500;
+const FACE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 export const VOICE_RATE = 16000;
 const VOICE = /^[A-Za-z0-9+/]+={0,2}$/;
 const barMs = (beat) => 240000 / beat.bpm;
@@ -113,9 +112,9 @@ export class Room {
 
   // ---- People ----
   humans() { return [...this.players.values()].filter((p) => !p.bot); }
-  join(id, name, avatar) {
+  join(id, name, face) {
     const old = this.players.get(id);
-    if (old) { old.online = true; old.imgFor = null; clearTimeout(old.gone); this.resend(old); this.sync(); return null; }
+    if (old) { old.online = true; this.setFace(old, face ?? old.face); this.sendFaces(id); old.imgFor = null; clearTimeout(old.gone); this.resend(old); this.sync(); return null; }
     if (this.banned.has(id)) return 'The host removed you from this room.';
     if (this.humans().length >= this.s.max) return 'This room is full.';
     if (this.phase !== 'lobby' && !this.s.late) return 'A game is running and this room does not allow joining mid-game.';
@@ -124,19 +123,26 @@ export class Room {
     this.add({ id, name: n, bot: false });
     if (!this.host) this.host = id;
     this.say(`${n} joined`);
+    this.sendFaces(id);
+    this.setFace(this.players.get(id), face);
     this.resend(this.players.get(id));
     this.sync();
     return null;
   }
+  // Profile pictures travel on their own, so they aren't sent again with every update.
+  setFace(p, v) {
+    p.face = typeof v === 'string' && v.length < 60000 && FACE.test(v) ? v : null;
+    this.all({ t: 'faces', v: { [p.id]: p.face } });
+  }
+  sendFaces(id) { this.send(id, { t: 'faces', v: Object.fromEntries(this.humans().map((p) => [p.id, p.face ?? null])) }); }
   add(p) {
     // Someone arriving during a knockout game watches until the next one.
     const out = this.phase !== 'lobby' && this.knock();
     this.players.set(p.id, { online: true, score: 0, lives: out ? 0 : this.s.bLives, out, color: this.nextColor++ % COLORS, streak: 0, right: 0, best: 0, ...this.blank(), ...p });
-    if (this.phase === 'record') this.players.get(p.id).done = true;
     if (this.game === 'rap' && this.beat) this.players.get(p.id).words = this.shared;
     if (['bomb', 'boom'].includes(this.phase)) this.seats.push(p.id);
   }
-  blank() { return { done: false, ok: false, ms: 0, gain: 0, guesses: [], tries: 0, replays: 0 }; }
+  blank() { return { done: false, ok: false, ms: 0, gain: 0, said: null, guesses: [], tries: 0, replays: 0 }; }
   drop(id) {
     const p = this.players.get(id);
     if (!p) return;
@@ -186,7 +192,9 @@ export class Room {
       return;
     }
     if (m.t === 'leave') return this.leave(id);
+    if (m.t === 'face') return this.setFace(p, m.v);
     if (m.t === 'take') return this.take(p, m.v);
+    if (m.t === 'redo') return this.redo(p);
     if (m.t === 'vote') return this.vote(p, m.n, m.v);
     if (!host) return;
     if (m.t === 'kick' && m.id !== id && this.players.has(m.id)) {
@@ -196,6 +204,8 @@ export class Room {
     } else if (m.t === 'host' && this.players.get(m.id)?.online && !this.players.get(m.id).bot) {
       this.host = m.id; this.say(`${this.players.get(m.id).name} is now the host`); this.sync();
     } else if (m.t === 'stop' && this.phase !== 'lobby') this.toLobby();
+    else if (m.t === 'next') this.onward();
+    else if (m.t === 'play' && this.phase === 'listen') this.listen(Number.isInteger(m.n) && this.takes[m.n] ? m.n : this.now);
     // The host can change game at any time. Everyone stays in the room.
     else if (m.t === 'game' && GAMES.includes(m.v) && this.phase !== 'lobby') { this.game = m.v; this.setBots(); this.toLobby(); }
     else if (this.phase !== 'lobby') return;
@@ -276,6 +286,7 @@ export class Room {
     }
     const x = free[Math.floor(Math.random() * free.length)];
     used.add(x.key);
+    if (x.media?.about) x.about = x.media.about;
     if (x.media?.clues) { x.clues = x.media.clues; x.media = {}; }
     const kind = x.media?.clips ? 'clip' : 'pic', list = x.media?.clips ?? x.media?.pics;
     if (list) {
@@ -374,10 +385,18 @@ export class Room {
   }
 
   // ---- Rhyme game ----
-  // record -> listen to each rap -> vote -> verdict, for as many rounds as the host set.
+  // Everyone records in their own time. When all are ready, the host plays the raps one by one for the whole
+  // room, like flipping through the albums in Gartic Phone. Then a vote, the verdict, and the next round.
   phaseFor(phase, ms, next) {
     this.stopTimers(); this.phase = phase; this.len = ms; this.until = Date.now() + ms;
     this.after(ms, next);
+  }
+  // The host's "next" button.
+  onward() {
+    if (this.phase === 'record') this.hurry();
+    else if (this.phase === 'listen') this.listen(this.now + 1);
+    else if (this.phase === 'vote') this.verdict();
+    else if (this.phase === 'verdict') this.round >= this.s.rRounds ? this.finish() : this.record();
   }
   rhymes() {
     const n = this.s.rLines, bank = shuffle(this.pool().map((g) => [...g])), scheme = this.s.rScheme, out = [];
@@ -400,9 +419,17 @@ export class Room {
     // Everyone raps to the same end words, so it comes down to who used them best.
     this.shared = this.rhymes();
     for (const p of this.players.values()) Object.assign(p, this.blank(), { words: this.shared, votes: 0, out: false });
-    // The blocks show, one bar counts in, then everyone raps at once. The rest is time for the recording to arrive.
-    this.phaseFor('record', SETTLE + barMs(this.beat) * (s.rLines + 1) + 7000, () => this.listen(0));
+    const limit = +s.rTime * 1000;
+    this.stopTimers(); this.phase = 'record'; this.hurried = false; this.len = limit; this.until = Date.now() + limit;
+    if (limit) this.after(limit, () => this.hurry());
     this.sync();
+  }
+  // Time's up, or the host is done waiting. Whatever people have recorded so far is sent in.
+  hurry() {
+    if (this.hurried) return;
+    this.hurried = true; this.stopTimers(); this.until = Date.now();
+    this.all({ t: 'hurry' }); this.sync();
+    this.after(6000, () => this.listen(0));
   }
   take(p, v) {
     if (this.phase !== 'record' || p.done || p.bot) return;
@@ -414,25 +441,33 @@ export class Room {
     p.done = true; p.ok = v !== null;
     this.sync(); this.checkDone();
   }
+  // Changed their mind while others are still recording.
+  redo(p) {
+    if (this.phase !== 'record' || !p.done || this.hurried) return;
+    this.takes = this.takes.filter((t) => t.id !== p.id); p.done = p.ok = false; this.sync();
+  }
+  // Plays rap number i for the whole room, then waits for the host to move on.
   listen(i) {
-    if (!i) shuffle(this.takes).forEach((t, n) => { t.n = n; });
+    if (this.phase === 'record') { shuffle(this.takes).forEach((t, n) => { t.n = n; }); this.plays = 0; this.sent = new Set(); }
     if (!this.takes.length) return this.verdict();
     if (i >= this.takes.length) return this.takes.length > 1 ? this.poll() : this.verdict();
-    this.now = i;
-    this.phaseFor('listen', (i ? 1800 : 3000) + barMs(this.beat) * this.beat.lines + 1200, () => this.listen(i + 1));
+    this.now = i; this.plays++; this.heard = false; this.lead = this.plays === 1 ? 3500 : 2200;
+    this.takes[i].heard = true;
+    this.phaseFor('listen', this.lead + barMs(this.beat) * this.beat.lines + 900, () => { this.heard = true; this.sync(); });
     this.sync();
     // The next rap is sent along early, so it has arrived by the time it's played.
-    for (const n of i ? [i + 1] : [0, 1]) if (this.takes[n]) this.all({ t: 'voice', round: this.round, n, v: this.takes[n].data });
+    for (const n of [i, i + 1]) if (this.takes[n] && !this.sent.has(n)) { this.sent.add(n); this.all({ t: 'voice', round: this.round, n, v: this.takes[n].data }); }
   }
   // The order changes after the vote, so takes are always found by number.
   // Someone who reconnects needs the recordings played so far.
   resend(p) {
-    if (this.game !== 'rap' || p.bot || !['listen', 'vote'].includes(this.phase)) return;
-    this.takes.slice(0, this.phase === 'vote' ? undefined : this.now + 2).forEach((t, n) => this.send(p.id, { t: 'voice', round: this.round, n, v: t.data }));
+    if (this.game !== 'rap' || p.bot || !['listen', 'vote', 'verdict'].includes(this.phase)) return;
+    this.takes.forEach((t) => { if (this.sent.has(t.n)) this.send(p.id, { t: 'voice', round: this.round, n: t.n, v: t.data }); });
   }
   // With only two raps, "pick the best but not your own" always ties, so those are rated instead.
   stars() { return this.s.rVote === 'stars' || this.takes.length < 3; }
   poll() {
+    this.takes.forEach((t) => { if (!this.sent.has(t.n)) { this.sent.add(t.n); this.all({ t: 'voice', round: this.round, n: t.n, v: t.data }); } });
     for (const p of this.players.values()) p.done = false;
     this.phaseFor('vote', this.s.rVoteTime * 1000, () => this.verdict());
     this.sync();
@@ -463,13 +498,13 @@ export class Room {
   }
   rapView(id, me) {
     const at = this.phase, stars = this.stars?.() && this.takes?.length;
-    const v = { beat: this.beat, of: this.s.rRounds, scheme: this.s.rScheme, settle: SETTLE, bar: barMs(this.beat) };
-    if (at === 'record') v.words = me?.words ?? [];
-    if (at === 'listen') v.now = this.now;
+    const v = { beat: this.beat, of: this.s.rRounds, scheme: this.s.rScheme, bar: barMs(this.beat) };
+    if (at === 'record') Object.assign(v, { words: me?.words ?? this.shared, limit: +this.s.rTime, hurried: this.hurried });
+    if (at === 'listen') Object.assign(v, { now: this.now, plays: this.plays, heard: this.heard, lead: this.lead });
     if (['listen', 'vote', 'verdict'].includes(at)) {
       v.stars = !!stars;
       v.takes = this.takes.map((t) => ({
-        n: t.n, mine: t.id === id, name: t.name, color: t.color, words: t.words,
+        n: t.n, id: t.id, mine: t.id === id, heard: !!t.heard, name: t.name, color: t.color, words: t.words,
         vote: this.ballots.get(id)?.[t.n] ?? 0, ...(at === 'verdict' ? { points: t.points, votes: t.votes, avg: t.avg, won: t.won } : {}),
       }));
     }
@@ -545,7 +580,7 @@ export class Room {
         p.gain += s.qScoring === 'flat' ? 10 : s.qScoring === 'timed' ? Math.max(1, Math.ceil(left * 10)) : Math.max(1, 10 - this.rank);
         if (this.rank === 0) p.gain += s.qFirst;
         if (s.qStreak) p.gain += Math.min(5, p.streak - 1);
-        this.rank++; Object.assign(p, { done: true, ok: true, ms: used });
+        this.rank++; Object.assign(p, { done: true, ok: true, ms: used, said: v });
       } else {
         p.guesses.push(v); p.guesses = p.guesses.slice(-8);
         p.gain -= s.qPenalty;
@@ -570,7 +605,7 @@ export class Room {
     this.send(p.id, { t: 'play' }); this.sync();
   }
   checkDone() {
-    if (!this.s.skip) return;
+    if (!this.s.skip && this.phase !== 'record') return;
     if (['record', 'vote'].includes(this.phase)) {
       // Someone whose rap is the only one left to vote on has nothing to choose.
       const busy = this.humans().filter((p) => p.online && !p.done);
@@ -642,7 +677,7 @@ export class Room {
       players: this.order().map((p) => {
         const open = p.id === id || !asking || (!bee && this.s.qShow === 'live');
         const guesses = open && !(!bee && this.s.qShow === 'never' && p.id !== id) ? p.guesses.slice(-1) : [];
-        return { id: p.id, name: p.name, color: p.color, bot: p.bot, online: p.online, score: p.score, lives: p.lives, out: p.out, done: p.done, ok: p.ok && (!asking || !bee || p.id === id), ms: p.ms, gain: shown ? p.gain : 0, streak: p.streak, right: p.right, best: p.best, guess: guesses[0] ?? null };
+        return { id: p.id, name: p.name, color: p.color, bot: p.bot, online: p.online, score: p.score, lives: p.lives, out: p.out, done: p.done, ok: p.ok && (!asking || !bee || p.id === id), ms: p.ms, gain: shown ? p.gain : 0, streak: p.streak, right: p.right, best: p.best, guess: guesses[0] ?? null, said: asking && p.id !== id ? null : p.said };
       }),
     };
     if (c && (asking || shown)) {
@@ -653,7 +688,7 @@ export class Room {
         if (this.s.bDef || shown) v.q.def = c.def;
         if (this.s.bLen) v.q.n = c.a[0].length;
         v.q.replays = this.bombing() || +this.s.bReplays >= 99 ? null : +this.s.bReplays - (me?.replays ?? 0);
-      } else { v.q.text = c.q; if (asking && this.hint) v.q.hint = this.hint; if (c.clues) v.q.clues = shown ? c.clues : c.clues.slice(0, this.clueCount); }
+      } else { v.q.text = c.q; if (c.about) v.q.about = c.about; if (asking && this.hint) v.q.hint = this.hint; if (c.clues) v.q.clues = shown ? c.clues : c.clues.slice(0, this.clueCount); }
       if (shown) { v.q.answer = c.a[0]; if (c.credit) v.q.credit = c.credit; }
     }
     return v;
