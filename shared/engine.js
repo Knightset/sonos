@@ -4,7 +4,7 @@ import { PHOTOS } from './photos.js';
 import { WORDS } from './words.js';
 import { RHYMES, SCHEMES } from './rhymes.js';
 import { BEATS } from './beats.js';
-import { clean, defaults, CLUE_SHARE, PICTURE_SHARE, PEOPLE_CLUES, MUSIC_PICTURES, RARE } from './settings.js';
+import { clean, defaults, CLUE_SHARE, PICTURE_SHARE, MUSIC_PICTURES, RARE } from './settings.js';
 
 const QUESTIONS = [...TEXT, ...PHOTOS];
 
@@ -256,11 +256,11 @@ export class Room {
     if (this.game === 'quiz') {
       const wordy = (x) => !!x.media?.clues, seen = free.filter((x) => !wordy(x));
       const cats = [...new Set(free.map((x) => x.cat))].filter((c, _, l) => l.length < 3 || c !== this.lastCat);
-      const photos = this.extra.some((x) => x[0] === 'people'), chance = (c) => seen.length && !seen.some((x) => x.cat === c) ? CLUE_SHARE * 2 : c === 'people' && !photos ? 0.6 : 1, odds = cats.map(chance);
+      const photos = this.extra.some((x) => x[0] === 'people'), chance = (c) => seen.length && !seen.some((x) => x.cat === c) ? CLUE_SHARE * 2 : c === 'people' && !photos ? 0.2 : 1, odds = cats.map(chance);
       let n = Math.random() * odds.reduce((t, o) => t + o, 0);
       const c = this.lastCat = cats.find((_, i) => (n -= odds[i]) < 0) ?? cats[0];
       free = free.filter((x) => x.cat === c);
-      const share = c === 'people' ? (photos ? 0.3 : PEOPLE_CLUES) : CLUE_SHARE;
+      const share = CLUE_SHARE;
       // Some kinds of question are kept rare, so the rest of the category isn't drowned out.
       const odd = { clue: share, ...RARE }, kind = (x) => wordy(x) ? 'clue' : Object.keys(RARE).find((k) => x.q.includes(k)) ?? 'main';
       // In a long game, seen pictures come round again before the rare kinds take over.
@@ -291,7 +291,7 @@ export class Room {
   after(ms, fn) { const t = setTimeout(() => { this.timers.delete(t); fn(); }, ms); this.timers.add(t); return t; }
   stopTimers() { for (const t of this.timers) clearTimeout(t); this.timers.clear(); }
   start(id) {
-    if (!this.pool().length) return this.send(id, { t: 'error', v: this.game === 'quiz' ? 'Add some questions of your own first, or turn off “Only mine”.' : 'Add some words of your own first, or turn off “Only mine”.' });
+    if (!this.pool().length) return this.send(id, { t: 'error', v: this.game === 'quiz' ? (this.s.qCustom === 'only' ? 'Add some questions of your own first, or turn off “Only mine”.' : 'No questions match these settings. Pick another category or difficulty.') : 'Add some words of your own first, or turn off “Only mine”.' });
     this.round = 0; this.cur = null; this.beat = null; this.takes = []; this.next = this.game === 'quiz' ? this.pick() : null;
     for (const p of this.players.values()) Object.assign(p, { imgFor: null, score: 0, lives: this.s.bLives, out: false, streak: 0, right: 0, best: 0 }, this.blank());
     this.startCount = this.players.size;

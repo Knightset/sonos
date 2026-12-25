@@ -10,8 +10,6 @@ export const CATEGORIES = {
 };
 // How often a question is words only (clue cards) when pictures or songs are also available. 0.03 is three in a hundred.
 export const CLUE_SHARE = 0.03;
-// Famous people is mostly clue cards until you add photos of your own (see my-pictures).
-export const PEOPLE_CLUES = 0.75;
 // In categories with both pictures and song clips, this many are pictures.
 export const PICTURE_SHARE = 0.75;
 // Music is mostly songs.
