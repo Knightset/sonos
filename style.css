@@ -130,3 +130,29 @@ blockquote{margin:0;width:min(680px,100%);background:var(--tint);border-radius:1
 .invite{border-radius:18px;background:var(--tint);padding:16px 18px;display:grid;gap:10px}.invite h3{margin:0}.invite p{margin:0;color:var(--soft);font-size:16px}.invite p b{color:var(--text,#f3ede1);letter-spacing:.08em}.invite .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-start;padding:0}.invite .row input{flex:1;min-width:min(240px,100%)}.invite fieldset{border:0;margin:0;padding:0}
 #code{width:118px}
 .invite .set{border:0;padding:4px 0 0}
+
+/* Everything a size up on bigger screens */
+:root{--pich:min(58dvh,680px)}
+.pic{max-height:var(--pich)}.map{width:min(100%,760px);max-height:var(--pich)}.map path{vector-effect:none}
+.picbox{max-height:none}.picbox .pic{width:100%;max-height:none}
+.swap{width:auto!important;min-height:44px;padding:8px 12px!important;border:0!important;border-radius:12px!important;background:var(--tint)!important;font-weight:700;cursor:pointer}
+@media(min-width:1081px){
+body{font-size:18px}header{padding:10px 20px}.logo{font-size:36px}#headroom b{font-size:24px}.btn{font-size:18px}.key,.vol{font-size:16px}.vol input{width:120px}
+#room{grid-template-columns:clamp(290px,22vw,380px) minmax(0,1fr) clamp(260px,18vw,320px);gap:16px;padding:16px}#room.nochat{grid-template-columns:clamp(290px,22vw,380px) minmax(0,1fr)}
+aside{padding:18px}aside h2{font-size:22px;margin-bottom:14px}#players{gap:8px}
+.pl{grid-template-columns:50px 1fr auto;gap:0 13px;padding:10px 12px;border-radius:14px}.dot{width:50px;height:50px;font-size:23px}.pl b{font-size:22px;line-height:1.2}.pl small{font-size:16px}.pl .pts{font-size:30px}.tools button{font-size:15px}
+#log{font-size:17px}#log .sys{font-size:16px}.lobby{max-width:980px}.tabs button{min-height:64px;font-size:23px}.chips label,.chips button,.seg label{font-size:17px;min-height:46px;padding:5px 17px}.lab,.more summary{font-size:20px}.lab small,.set>small,.modes small,.link{font-size:16px}.modes b{font-size:21px}
+.meta{font-size:20px}.meta .secs{font-size:42px}.bar{height:18px}.show{gap:16px}.show h2{font-size:clamp(28px,2.7vw,42px)}.play{padding:16px 24px 22px}
+.answer{width:min(760px,100%)}.answer input{min-height:72px;font-size:30px}.fb{font-size:20px;min-height:30px}.ans{font-size:clamp(44px,5vw,76px)}.say{width:220px;height:220px}.say svg{width:120px}.song{width:min(560px,100%);height:260px}.credit{font-size:15px}.clues{width:min(820px,100%)}.clues li{font-size:clamp(22px,2.2vw,32px);padding:18px 26px}
+.seat .dot{width:54px;height:54px}.seat b{font-size:19px}.hearts{font-size:18px}.typed{font-size:25px;min-height:32px}.bomb{width:190px;height:190px;margin:-105px 0 0 -91px}.bomb b{font-size:66px}.arrow svg{width:44px;left:-22px;top:-168px}.ring{width:min(960px,100%);min-height:min(62dvh,640px)}
+}
+/* Leaves room for the clue and the answer on short screens */
+@media(max-height:820px){:root{--pich:50dvh}}
+@media(max-width:720px){:root{--pich:36dvh}.pl{padding:8px 10px}.pl b{font-size:18px}.pl small{font-size:15px}.pl .pts{font-size:23px}.swap{font-size:14px!important;min-height:40px;max-width:122px}}
+.again{position:absolute;left:50%;top:calc(50% + 78px);translate:-50% 0;width:44px;height:44px;border:0;border-radius:50%;background:var(--btn);color:var(--ink);display:grid;place-items:center;cursor:pointer;z-index:1}.again:hover{filter:brightness(1.2)}.again svg{width:24px}
+@media(min-width:1081px){.again{top:calc(50% + 88px);width:48px;height:48px}}
+@media(max-width:720px){.again{top:calc(50% + 34px);left:calc(50% + 62px)}}
+#rightword{position:absolute;left:50%;top:50%;translate:-50% -50%;z-index:2;max-width:96%;padding:10px 24px;border-radius:18px;background:var(--back);color:var(--good);font-size:clamp(34px,6vw,72px);font-weight:900;line-height:1.08;overflow-wrap:anywhere;text-align:center}
+#gain.lost{color:var(--bad)}
+/* The replay button and the arrow both fit under the bomb on your own turn */
+@media(min-width:1081px){.bomb{width:160px;height:160px;margin:-89px 0 0 -77px}.bomb b{font-size:56px}.again{top:calc(50% + 68px);width:38px;height:38px}.again svg{width:21px}.arrow svg{width:28px;left:-14px;top:-150px}}

@@ -4,7 +4,7 @@ import { PHOTOS } from './photos.js';
 import { WORDS } from './words.js';
 import { RHYMES, SCHEMES } from './rhymes.js';
 import { BEATS } from './beats.js';
-import { clean, defaults, CLUE_SHARE, PICTURE_SHARE, RARE } from './settings.js';
+import { clean, defaults, CLUE_SHARE, PICTURE_SHARE, PEOPLE_CLUES, MUSIC_PICTURES, RARE } from './settings.js';
 
 const QUESTIONS = [...TEXT, ...PHOTOS];
 
@@ -38,9 +38,26 @@ const known = {};
 for (const [cat, , , answers] of QUESTIONS) for (const a of answers) (known[cat] ??= new Set()).add(norm(a));
 
 const words = (s) => fold(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w && !['the', 'a', 'an', 'of', 'and'].includes(w));
+// Cars are judged kindly: the model alone is enough ("Mustang"), and so is extra detail ("Ford Mustang GT").
+const MAKES = ['alfa romeo', 'alfa', 'aston martin', 'land rover', 'rolls royce', 'mercedes benz', 'mercedes amg', 'mercedes', 'volkswagen', 'vw', 'chevrolet', 'chevy', 'ac', 'acura', 'audi', 'austin', 'bentley', 'bmw', 'bugatti', 'cadillac', 'checker', 'chrysler', 'citroen', 'dmc', 'dodge', 'ferrari', 'fiat', 'ford', 'gmc', 'honda', 'hummer', 'hyundai', 'jaguar', 'jag', 'jeep', 'kia', 'koenigsegg', 'lada', 'lamborghini', 'lambo', 'lexus', 'lincoln', 'lotus', 'lucid', 'maserati', 'mazda', 'mclaren', 'mini', 'mitsubishi', 'morgan', 'morris', 'nissan', 'pagani', 'peel', 'plymouth', 'pontiac', 'porsche', 'ram', 'reliant', 'renault', 'rivian', 'shelby', 'smart', 'subaru', 'suzuki', 'tesla', 'toyota', 'volvo', 'willys'];
+const SAME = { vw: 'volkswagen', chevy: 'chevrolet', mercedes: 'mercedes benz', 'mercedes amg': 'mercedes benz', lambo: 'lamborghini', jag: 'jaguar', alfa: 'alfa romeo' };
+const plain = (s) => fold(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^the /, '');
+const car = (s) => { const t = plain(s), m = MAKES.find((x) => t === x || t.startsWith(x + ' ')) ?? ''; return { make: SAME[m] ?? m, model: t.slice(m.length).trim() }; };
+let models;
+function sameCar(guess, answers) {
+  const g = car(guess), all = answers.map(car);
+  if (!g.model) return false;
+  models ??= new Set(QUESTIONS.filter((q) => q[0] === 'cars').flatMap((q) => q[3].map((a) => car(a).model.replace(/ /g, ''))));
+  return all.some((a) => {
+    if (!a.model || (g.make && a.make && g.make !== a.make && !all.some((x) => x.make === g.make))) return false;
+    const x = g.model.replace(/ /g, ''), y = a.model.replace(/ /g, '');
+    return x === y || ` ${g.model} `.includes(` ${a.model} `) || (y.length >= 5 && !/\d/.test(x + y) && distance(x, y) <= (y.length >= 8 ? 2 : 1) && !models.has(x));
+  });
+}
 export function judge(guess, answers, mode, cat) {
   const g = norm(guess);
   if (!g) return 'no';
+  if (cat === 'cars' && sameCar(guess, answers)) return 'yes';
   const list = answers.map(norm).filter(Boolean);
   if (list.includes(g)) return 'yes';
   // Part of the right answer ("Shark" for "Great white shark", "Ford" for "Ford Mustang") isn't enough, but they're told so.
@@ -179,6 +196,8 @@ export class Room {
     } else if (m.t === 'host' && this.players.get(m.id)?.online && !this.players.get(m.id).bot) {
       this.host = m.id; this.say(`${this.players.get(m.id).name} is now the host`); this.sync();
     } else if (m.t === 'stop' && this.phase !== 'lobby') this.toLobby();
+    // The host can change game at any time. Everyone stays in the room.
+    else if (m.t === 'game' && GAMES.includes(m.v) && this.phase !== 'lobby') { this.game = m.v; this.setBots(); this.toLobby(); }
     else if (this.phase !== 'lobby') return;
     else if (m.t === 'set') { this.s = clean(m.v, this.s); this.setBots(); this.sync(); }
     else if (m.t === 'game' && GAMES.includes(m.v)) { this.game = m.v; this.setBots(); this.sync(); }
@@ -236,12 +255,12 @@ export class Room {
     // Pure luck: every category has the same chance, and so does every question inside it.
     if (this.game === 'quiz') {
       const wordy = (x) => !!x.media?.clues, seen = free.filter((x) => !wordy(x));
-      const share = CLUE_SHARE;
       const cats = [...new Set(free.map((x) => x.cat))].filter((c, _, l) => l.length < 3 || c !== this.lastCat);
-      const chance = (c) => seen.length && !seen.some((x) => x.cat === c) ? share * 2 : 1, odds = cats.map(chance);
+      const photos = this.extra.some((x) => x[0] === 'people'), chance = (c) => seen.length && !seen.some((x) => x.cat === c) ? CLUE_SHARE * 2 : c === 'people' && !photos ? 0.6 : 1, odds = cats.map(chance);
       let n = Math.random() * odds.reduce((t, o) => t + o, 0);
       const c = this.lastCat = cats.find((_, i) => (n -= odds[i]) < 0) ?? cats[0];
       free = free.filter((x) => x.cat === c);
+      const share = c === 'people' ? (photos ? 0.3 : PEOPLE_CLUES) : CLUE_SHARE;
       // Some kinds of question are kept rare, so the rest of the category isn't drowned out.
       const odd = { clue: share, ...RARE }, kind = (x) => wordy(x) ? 'clue' : Object.keys(RARE).find((k) => x.q.includes(k)) ?? 'main';
       // In a long game, seen pictures come round again before the rare kinds take over.
@@ -252,7 +271,7 @@ export class Room {
         for (const [k, l] of Object.entries(kinds)) if (k !== 'main' && (roll -= odd[k]) < 0) { set = l; break; }
         // Pictures come first, even in a category with lots of song clips.
         const seenPics = set.filter((x) => !x.media?.clips), heard = set.filter((x) => x.media?.clips);
-        free = seenPics.length && heard.length ? (Math.random() < PICTURE_SHARE ? seenPics : heard) : set;
+        free = seenPics.length && heard.length ? (Math.random() < (c === 'music' ? MUSIC_PICTURES : PICTURE_SHARE) ? seenPics : heard) : set;
       }
     }
     const x = free[Math.floor(Math.random() * free.length)];
@@ -301,7 +320,7 @@ export class Room {
     this.round++; this.cur = this.pick(); this.turn = next; this.typed = '';
     for (const p of this.players.values()) Object.assign(p, this.blank());
     this.phase = 'bomb'; this.len = Math.max(ms, this.s.bFuse * 1000); this.began = Date.now(); this.until = this.began + ms;
-    this.after(ms, () => this.boom());
+    this.fuse = this.after(ms, () => this.boom());
     this.sync();
     const p = this.players.get(next); if (p.bot) this.botSpell(p);
   }
@@ -312,7 +331,19 @@ export class Room {
   }
   defuse(p, v) {
     if (p.id !== this.turn || !v) return;
-    if (!this.cur.a.some((a) => spell(a) === spell(v))) { p.streak = 0; this.typing(p, v); this.all({ t: 'missed', id: p.id }); return this.send(p.id, { t: 'mark', r: 'no', left: null }); }
+    if (!this.cur.a.some((a) => spell(a) === spell(v))) {
+      p.streak = 0; this.typing(p, v);
+      // A wrong spelling burns some of the fuse.
+      const lost = this.s.bLose ? this.s.bLoss : 0;
+      this.all({ t: 'missed', id: p.id, lost });
+      this.send(p.id, { t: 'mark', r: 'no', left: null });
+      if (!lost) return;
+      this.until -= lost * 1000; clearTimeout(this.fuse); this.timers.delete(this.fuse);
+      const left = this.until - Date.now();
+      if (left <= 0) return this.boom();
+      this.fuse = this.after(left, () => this.boom());
+      return this.sync();
+    }
     p.streak++; p.right++; p.best = Math.max(p.best, p.streak); p.score += 10;
     // A correct word buys the bomb some time, but never more than it started with.
     const had = Math.max(0, this.until - Date.now()), full = this.s.bFuse * 1000, now = Math.max(had, Math.min(full, had + this.s.bGain * 1000));

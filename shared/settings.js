@@ -10,10 +10,14 @@ export const CATEGORIES = {
 };
 // How often a question is words only (clue cards) when pictures or songs are also available. 0.03 is three in a hundred.
 export const CLUE_SHARE = 0.03;
+// Famous people is mostly clue cards until you add photos of your own (see my-pictures).
+export const PEOPLE_CLUES = 0.75;
 // In categories with both pictures and song clips, this many are pictures.
 export const PICTURE_SHARE = 0.75;
+// Music is mostly songs.
+export const MUSIC_PICTURES = 0.1;
 // The same for other kinds of question, found by a few words in the question itself.
-export const RARE = { quote: 0.2, 'music from': 0.1, console: 0.04, 'breed of dog': 0.02 };
+export const RARE = { quote: 0.07, 'music from': 0.1, console: 0.03, 'breed of dog': 0.02 };
 
 export const SETTINGS = [
   // ---- Quiz ----
@@ -45,6 +49,8 @@ export const SETTINGS = [
   { key: 'bFuse', game: 'bee', basic: true, group: 'Spelling', type: 'range', label: 'Bomb timer', help: 'What the bomb starts with. It keeps running as it’s passed on', min: 8, max: 60, step: 1, unit: 's', def: 20, when: (s) => s.bMode === 'bomb' },
   { key: 'bGain', game: 'bee', basic: true, group: 'Spelling', type: 'range', label: 'Time added per correct word', help: 'So nobody can stall and pass on a bomb that’s about to blow', min: 0, max: 20, step: 1, unit: 's', def: 5, when: (s) => s.bMode === 'bomb' },
   { key: 'bLeast', game: 'bee', group: 'Spelling', type: 'range', label: 'Least time per turn', help: 'A bomb with less time left goes back up to this', min: 3, max: 20, step: 1, unit: 's', def: 5, when: (s) => s.bMode === 'bomb' },
+  { key: 'bLose', game: 'bee', basic: true, group: 'Spelling', type: 'toggle', label: 'Lose time for wrong spellings', def: true, when: (s) => s.bMode === 'bomb' },
+  { key: 'bLoss', game: 'bee', group: 'Spelling', type: 'range', label: 'Time lost per wrong spelling', min: 1, max: 10, step: 1, unit: 's', def: 2, when: (s) => s.bMode === 'bomb' && s.bLose },
   { key: 'bShrink', game: 'bee', group: 'Spelling', type: 'range', label: 'Timer shrinks each word', min: 0, max: 15, step: 1, unit: '%', def: 0, when: (s) => s.bMode !== 'bomb' },
   { key: 'bTries', game: 'bee', group: 'Spelling', type: 'select', label: 'Tries per word', options: { 1: '1', 2: '2', 3: '3', 0: 'Unlimited' }, def: '1', when: (s) => s.bMode !== 'bomb' },
   { key: 'bReplays', game: 'bee', group: 'Spelling', type: 'select', label: 'Replays', options: { 0: 'None', 1: '1', 2: '2', 3: '3', 99: 'Unlimited' }, def: '99', when: (s) => s.bMode !== 'bomb' },

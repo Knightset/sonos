@@ -22,8 +22,10 @@ export function spellingBomb({ h, $, send, state, secs, COLORS, sayWord, keySoun
     const bomb = h('button', { type: 'button', class: 'bomb', id: 'bomb', 'aria-label': 'Hear the word again', onclick: () => { send({ t: 'replay' }); $('answer')?.focus(); } }); bomb.innerHTML = BOMB; bomb.append(h('b', { id: 'fusetime' }), h('i', { id: 'gain', 'aria-hidden': 'true' }));
     const blast = h('div', { class: 'blast', id: 'blast', hidden: true }); blast.innerHTML = BLAST;
     const arrow = h('div', { class: 'arrow', id: 'arrow', 'aria-hidden': 'true' }); arrow.innerHTML = '<svg viewBox="0 0 40 60"><path d="M20 2l18 26H27v30H13V28H2z" fill="var(--hot)"/></svg>';
+    const again = h('button', { type: 'button', class: 'again', id: 'again', 'aria-label': 'Hear the word again', title: 'Hear the word again', onclick: () => $('bomb').click() });
+    again.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M12 36h20l26-22v72L32 64H12z" fill="currentColor"/><path d="M69 34q14 16 0 32M81 22q26 28 0 56" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/></svg>';
     return [h('div', { class: 'play bombing' }, h('p', { class: 'def', id: 'bombdef' }),
-      h('div', { class: 'ring', id: 'ring' }, arrow, bomb, blast),
+      h('div', { class: 'ring', id: 'ring' }, arrow, bomb, blast, again, h('b', { id: 'rightword', hidden: true })),
       h('form', { class: 'answer', id: 'form', onsubmit: (e) => { e.preventDefault(); const v = $('answer').value.trim(); if (v && mine()) { clearTimeout(waiting); send({ t: 'guess', v }); $('answer').select(); } } },
         h('input', { id: 'answer', maxLength: 60, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: false, enterKeyHint: 'send', 'aria-label': 'Your spelling', oninput: (e) => { keySound(e.target.value.length, e.inputType?.startsWith('delete')); share(e.target.value); const t = seat(state().me)?.querySelector('.typed'); if (t) t.textContent = e.target.value; } }),
         h('div', { class: 'fb', id: 'fb', role: 'status' })))];
@@ -38,7 +40,7 @@ export function spellingBomb({ h, $, send, state, secs, COLORS, sayWord, keySoun
       let q = places.get(id);
       if (!q) { const el = h('div', { class: 'seat' }, h('span', { class: 'dot', style: `background:${COLORS[p.color]}` }, [...p.name][0].toUpperCase()), h('b', {}, p.name), h('span', { class: 'hearts' }), h('span', { class: 'typed' })); ring.append(el); places.set(id, q = { el }); }
       // You always sit at the bottom.
-      const a = Math.PI / 2 + (i - at) * 2 * Math.PI / n; q.x = 50 + 41 * Math.cos(a); q.y = 49 + 40 * Math.sin(a);
+      const a = Math.PI / 2 + (i - at) * 2 * Math.PI / n; q.x = 50 + 41 * Math.cos(a); q.y = 49 + 42 * Math.sin(a);
       q.el.style.left = q.x + '%'; q.el.style.top = q.y + '%';
       q.el.classList.toggle('turn', id === s.bomb.turn); q.el.classList.toggle('out', p.out); q.el.classList.toggle('off', !p.online);
       const hearts = q.el.querySelector('.hearts'), text = p.out ? 'Out' : p.lives > 5 ? `${p.lives} ♥` : '♥'.repeat(p.lives); if (hearts.textContent !== text) hearts.textContent = text;
@@ -57,15 +59,15 @@ export function spellingBomb({ h, $, send, state, secs, COLORS, sayWord, keySoun
     if (fresh) {
       turnSeen = key; ticked = 0;
       $('form').className = 'answer'; $('fb').className = 'fb'; $('fb').textContent = '';
-      const up = $('gain'); up.className = ''; up.textContent = '';
+      const up = $('gain'); up.className = ''; up.textContent = ''; $('rightword').textContent = boom ? s.q.answer : '';
       if (!boom && s.bomb.last?.gain > 0) { up.textContent = `+${s.bomb.last.gain}`; void up.offsetWidth; up.className = 'up'; }
       if (boom) boomSound(); else { i.value = ''; sayWord(s.q.media); }
       i.readOnly = !mine(); i.placeholder = mine() ? 'Your turn! Spell the word' : boom ? '' : `${who?.name ?? 'Someone'} is spelling…`;
       if (mine()) i.focus({ preventScroll: true });
       if (boom) i.value = '';
     }
-    $('bomb').hidden = boom; $('blast').hidden = !boom; $('form').classList.toggle('waiting', !mine());
-    $('bombdef').replaceChildren(...(boom ? [h('b', {}, s.q.answer), h('span', {}, who?.out ? `${who.name} is out!` : `${who?.name ?? 'They'} lost a life`)] : [h('span', {}, s.q.def ?? (mine() ? 'Your turn' : 'Listen…')), s.q.n && h('small', {}, `${s.q.n} letters`)].filter(Boolean)));
+    $('bomb').hidden = $('again').hidden = boom; $('blast').hidden = $('rightword').hidden = !boom; $('form').classList.toggle('waiting', !mine());
+    $('bombdef').replaceChildren(...(boom ? [h('span', {}, who?.out ? `${who.name} is out!` : `${who?.name ?? 'They'} lost a life`)] : [h('span', {}, s.q.def ?? (mine() ? 'Your turn' : 'Listen…')), s.q.n && h('small', {}, `${s.q.n} letters`)].filter(Boolean)));
     seats(); aim();
   }
   function frame() {
@@ -78,6 +80,8 @@ export function spellingBomb({ h, $, send, state, secs, COLORS, sayWord, keySoun
   return {
     draw, update, frame, on: () => !!state()?.bomb,
     typing(v) { const s = state(); if (!s.bomb) return; s.bomb.typed = v; const t = seat(s.bomb.turn)?.querySelector('.typed'); if (t) t.textContent = v; },
-    missed(id) { const e = seat(id); if (!e) return; e.classList.remove('miss'); void e.offsetWidth; e.classList.add('miss'); },
+    missed(id, lost) {
+      const up = $('gain'); if (lost && up) { up.textContent = `\u2212${lost}`; up.className = ''; void up.offsetWidth; up.className = 'up lost'; }
+      const e = seat(id); if (!e) return; e.classList.remove('miss'); void e.offsetWidth; e.classList.add('miss'); },
   };
 }

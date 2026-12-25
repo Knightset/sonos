@@ -30,6 +30,27 @@ const deezer = (id) => new Promise((ok, no) => {
   s.onerror = () => { done(); no(Error('deezer')); };
   s.src = `https://api.deezer.com/track/${id}?output=jsonp&callback=${name}`; document.head.append(s);
 });
+// Your own pictures: anything in the repository's my-pictures folder joins the quiz. See the note in that folder.
+async function mine(into) {
+  const { CATEGORIES } = await import('./shared/settings.js');
+  const at = window.SONOS_REPO ?? (location.hostname.endsWith('.github.io') ? `${location.hostname.split('.')[0]}/${location.pathname.split('/')[1] || location.hostname}` : null);
+  if (!at) return;
+  const list = async (dir) => { const r = await fetch(`https://api.github.com/repos/${at}/contents/${dir}`); return r.ok ? r.json() : []; };
+  const byName = Object.fromEntries(Object.entries(CATEGORIES).map(([k, v]) => [v.toLowerCase(), k])), groups = new Map();
+  const ask = { people: 'Who is this famous person?', movies: 'What movie is this from?', games: 'What game is this from?', animation: 'What is this from?', heroes: 'Who is this character?', brands: 'What brand is this?', animals: 'What animal is this?', food: 'What food is this?', landmarks: 'What landmark is this?', cars: 'What car is this?' };
+  for (const d of await list('my-pictures')) {
+    const cat = byName[d.name.toLowerCase()];
+    if (d.type !== 'dir' || !cat) continue;
+    for (const f of await list(`my-pictures/${encodeURIComponent(d.name)}`)) {
+      if (!/\.(jpe?g|png|webp)$/i.test(f.name)) continue;
+      const answers = f.name.replace(/\.\w+$/, '').replace(/ \(\d+\)$/, '').split(';').map((x) => x.trim()).filter(Boolean), key = cat + '|' + answers[0]?.toLowerCase();
+      if (!answers.length) continue;
+      if (!groups.has(key)) groups.set(key, [cat, 2, ask[cat] ?? 'What is this?', answers, { pics: [] }]);
+      groups.get(key)[4].pics.push([f.path.split('/').map(encodeURIComponent).join('/'), 'your own collection', null]);
+    }
+  }
+  into.push(...groups.values());
+}
 function photo(src) {
   if (/^deezer:\d+$/.test(src)) return deezer(src.slice(7));
   if (!seen.has(src)) { const p = image(src); seen.set(src, p); p.catch(() => seen.delete(src)); }
@@ -128,7 +149,8 @@ export class PeerSocket {
     if (!peer) return this.out({ t: 'error', v: 'The room could not be created. Check your connection and try again.', home: true });
     const lines = this.lines = new Map();
     this.door = peer; this.me = await idFor(code, m.token);
-    const room = this.room = new Room({ code, game: m.game, photo, onEmpty: () => {}, send: (id, x) => {
+    const extra = []; mine(extra).catch(() => {});
+    const room = this.room = new Room({ code, game: m.game, photo, extra, onEmpty: () => {}, send: (id, x) => {
       const raw = JSON.stringify(x);
       if (id === this.me) return queueMicrotask(() => { if (this.room === room) { this.onmessage?.({ data: raw }); this.list(); } });
       const l = lines.get(id); if (l?.open) { l.send(raw); if (x.t === 'kicked') { lines.delete(id); setTimeout(() => l.close(), 500); } }

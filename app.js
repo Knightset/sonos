@@ -51,12 +51,12 @@ addEventListener('pointerdown', () => {
   if (!song.src) { song.muted = true; song.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA='; song.play().catch(() => {}).finally(() => { song.muted = false; }); }
   if (!player.src) { player.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA='; player.play().catch(() => {}); }
 }, { once: true });
-function beep(notes, len = 0.11) {
+function beep(notes, len = 0.11, loud = 1) {
   if (!ac || !volume()) return;
   notes.forEach((f, i) => {
     const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * len;
     o.type = 'triangle'; o.frequency.value = f;
-    g.gain.setValueAtTime(0.16 * volume(), t); g.gain.exponentialRampToValueAtTime(0.001, t + len * 1.6);
+    g.gain.setValueAtTime(0.16 * loud * volume(), t); g.gain.exponentialRampToValueAtTime(0.001, t + len * 1.6);
     o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len * 1.7);
   });
 }
@@ -151,17 +151,23 @@ async function create(game) {
   room = new Room({ code: 'SOLO', game, local: true, photo: soloPhoto, send: (id, m) => { if (id !== 'me') return; const c = structuredClone(m); queueMicrotask(() => receive(c)); } });
   room.join('me', myName());
 }
+// Two bright notes for your own correct answer, a softer ding when someone else gets it.
+const rightSound = () => { beep([784, 1047, 1568], 0.085); }, otherSound = () => { beep([659, 988], 0.07, 0.6); };
 function receive(m) {
   if (m.t === 'state') {
     if (LOCAL && !room) return;
     const first = !st;
+    if (st && m.game === 'quiz' && st.round === m.round && st.phase === 'ask') {
+      const had = new Set(st.players.filter((p) => p.ok).map((p) => p.id));
+      if (m.players.some((p) => p.ok && p.id !== m.me && !had.has(p.id))) otherSound();
+    }
     st = m; deadline = performance.now() + m.left;
     if (first) enterRoom();
     render();
   } else if (m.t === 'mark') mark(m);
   else if (m.t === 'voice') rap.voice(m);
   else if (m.t === 'typing') bomb.typing(m.v);
-  else if (m.t === 'missed') bomb.missed(m.id);
+  else if (m.t === 'missed') bomb.missed(m.id, m.lost);
   else if (m.t === 'play') sayWord(st.q.media);
   else if (m.t === 'chat') chatLine(m);
   else if (m.t === 'rooms') listRooms(m.v);
@@ -236,13 +242,15 @@ const invite = () => location.origin + location.pathname + '#' + st.code;
 async function copyLink() { try { await navigator.clipboard.writeText(invite()); toast('Invite link copied'); } catch { toast(invite()); } }
 let headKey = '';
 function renderHead() {
-  const key = [st.code, st.phase === 'lobby', isHost()].join();
+  const key = [st.code, st.phase === 'lobby', isHost(), st.game].join();
   if (key === headKey && $('headroom').childElementCount) return;
   headKey = key;
   $('headroom').replaceChildren(...[
     !st.local && h('span', {}, 'Room ', h('b', {}, st.code)),
     !st.local && st.phase !== 'lobby' && h('button', { class: 'btn quiet', onclick: copyLink }, 'Copy invite link'),
     isHost() && st.phase !== 'lobby' && h('button', { class: 'btn quiet', onclick: () => send({ t: 'stop' }) }, 'Back to lobby'),
+    isHost() && st.phase !== 'lobby' && h('select', { class: 'swap', 'aria-label': 'Change game', onchange: (e) => { if (e.target.value) send({ t: 'game', v: e.target.value }); } },
+      h('option', { value: '' }, 'Change game'), ...Object.entries(NAMES).filter(([k]) => k !== st.game).map(([k, n]) => h('option', { value: k }, n))),
     st.phase === 'lobby' && h('button', { class: 'btn quiet', onclick: () => $('logo').click() }, 'Leave')].filter(Boolean));
 }
 function renderPlayers() {
@@ -281,8 +289,8 @@ function drawLobby() {
   const rest = list.filter((s) => !s.basic), groups = [...new Set(rest.map((s) => s.group))];
   if (g === 'rap') rap.preload(st.s.rBeat);
   return [h('div', { class: 'lobby' },
-    !st.local && inviteBox(host),
     h('div', { class: 'tabs' }, ...Object.entries(NAMES).map(([k, n]) => h('button', { disabled: !host, 'aria-pressed': String(g === k), onclick: () => send({ t: 'game', v: k }) }, n))),
+    !st.local && inviteBox(host),
     g === 'rap' && h('div', { class: 'sets' }, rap.micCheck()),
     // Guests can't change settings, but they can listen to the beats.
     h('div', { class: 'sets' }, ...list.filter((s) => s.look === 'beats').map(control)),
@@ -423,7 +431,8 @@ function media(q) {
   if (m.pic) {
     const i = h('img', { class: 'pic', alt: 'Picture for this question' });
     i.onerror = () => { if (i.dataset.again) return slow(i); i.dataset.again = 1; setTimeout(() => { i.src = m.pic + '?2'; }, 600); };
-    if (!m.hide) i.onload = () => { if (i.naturalWidth < 460 && i.naturalWidth > i.naturalHeight) i.style.width = 'min(460px, 100%)'; else if (i.naturalHeight < 340 && i.naturalHeight >= i.naturalWidth) i.style.height = 'min(340px, 40dvh)'; };
+    // Fill the space there is, without stretching small pictures too far.
+    i.onload = () => { const w = i.naturalWidth, r = w / i.naturalHeight; (i.closest('.picbox') ?? i).style.width = `min(100%, ${Math.round(Math.max(w * 1.8, 420))}px, calc(var(--pich) * ${r.toFixed(3)}))`; };
     if (m.crop) i.style.clipPath = m.crop === 'top' ? 'inset(12% 0 0 0)' : 'inset(0 0 14% 0)';
     i.src = m.pic;
     // Some pictures have their own name in them. It stays blurred until the answer is out.
@@ -431,7 +440,7 @@ function media(q) {
     return i;
   }
   if (m.flag) {
-    const i = h('img', { class: 'pic', alt: 'A flag', width: 480, height: 360, style: 'width:min(480px,100%);height:auto;object-fit:contain' });
+    const i = h('img', { class: 'pic', alt: 'A flag', width: 640, height: 480, style: 'width:min(100%, 720px, calc(var(--pich) * 1.333));height:auto;object-fit:contain' });
     pack('flags').then((f) => { i.src = 'data:image/webp;base64,' + f[m.flag]; }).catch(() => slow(i));
     return i;
   }
@@ -471,7 +480,7 @@ function mark(m) {
   const f = $('form'), i = $('answer'), b = $('fb'); if (!f) return;
   f.classList.remove('no'); void f.offsetWidth;
   if (m.r === 'yes') {
-    f.classList.add('yes'); b.className = 'fb good'; b.textContent = 'Correct!'; i.readOnly = true; beep([523, 784]);
+    f.classList.add('yes'); b.className = 'fb good'; b.textContent = 'Correct!'; i.readOnly = true; if (st.game === 'quiz') rightSound(); else beep([523, 784]);
     if (st.game === 'quiz') i.value = '';
   } else {
     f.classList.add('no'); b.className = 'fb bad';
