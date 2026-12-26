@@ -45,7 +45,8 @@ $('volume').value = store.get('volume', 80);
 $('volume').addEventListener('input', () => { store.set('volume', +$('volume').value); player.volume = volume(); rap.volume(); });
 $('volume').addEventListener('change', () => beep([659]));
 // Songs and beats have a slider of their own.
-const music = () => $('music').value / 100;
+const LOUDEST = 0.2; // full slider: songs and beats sit well below the voices and sound effects
+const music = () => $('music').value / 100 * LOUDEST;
 $('music').value = store.get('music', store.get('volume', 80));
 $('music').addEventListener('input', () => { store.set('music', +$('music').value); songVolume(); rap.volume(); });
 let typing = store.get('typing', true);
