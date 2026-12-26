@@ -33,10 +33,13 @@ export function funStuff({ h, $, send, toast, state, store }) {
 
   // ---------- GIFs ----------
   // Search works like the GIF tab in Discord: topics and favorites first, then results that keep loading as you scroll.
-  // GIFs come from gifs.so, which needs no key. With a KLIPY key in config.js, that much bigger library is used instead.
+  // With a GIPHY key in config.js they come from GIPHY, kept to its G rating. A free GIPHY key allows 100 searches an hour for
+  // everyone together, so when those run out gifs.so, which needs no key, takes over until the hour is up. KLIPY works too.
+  const GIPHY = (window.SONOS_GIPHY || '').trim(); let rest = 0;
+  const from = () => GIPHY && Date.now() > rest ? 'giphy' : KEY ? 'klipy' : 'gifs.so', credit = () => ({ giphy: 'Powered By GIPHY', klipy: 'Powered by KLIPY', 'gifs.so': 'GIFs from gifs.so' })[from()];
   const KEY = window.SONOS_KLIPY || '', grid = h('div', { class: 'gifs' }), note = h('p', { class: 'gifnote' }), title = h('b'), ad = h('a', { class: 'gifad', target: '_blank', rel: 'noopener sponsored', hidden: true });
   const back = h('button', { type: 'button', class: 'x', 'aria-label': 'Back to topics', onclick: () => { find.value = ''; home(); } }, '‹');
-  const find = h('input', { type: 'search', placeholder: 'Search GIFs', 'aria-label': 'Search GIFs', autocomplete: 'off', oninput: () => { clearTimeout(wait); wait = setTimeout(() => find.value.trim() ? search(find.value.trim()) : home(), 450); } });
+  const find = h('input', { type: 'search', placeholder: GIPHY ? 'Search GIPHY' : 'Search GIFs', 'aria-label': 'Search GIFs', autocomplete: 'off', oninput: () => { clearTimeout(wait); wait = setTimeout(() => find.value.trim() ? search(find.value.trim()) : home(), 450); } });
   let wait, asked = 0, more = null;
   const favs = () => store.get('gifs', []), isFav = (v) => favs().some((x) => x.v === v);
   const file = h('input', { type: 'file', accept: 'image/gif,image/webp,image/png,image/jpeg', onchange: (e) => {
@@ -52,7 +55,7 @@ export function funStuff({ h, $, send, toast, state, store }) {
     last = Date.now(); send({ t: 'gif', v }); open(false); $('chatin').focus();
   }
   // Short looping videos look the same as GIFs and load many times faster.
-  const moving = (src, still, alt) => /\.mp4$/.test(src) ? h('video', { src, poster: still ?? '', loop: true, muted: true, autoplay: true, playsInline: true, preload: 'auto', 'aria-label': alt }) : h('img', { src, alt: '', loading: 'lazy' });
+  const moving = (src, still, alt) => /\.mp4(\?|$)/.test(src) ? h('video', { src, poster: still ?? '', loop: true, muted: true, autoplay: true, playsInline: true, preload: 'auto', 'aria-label': alt }) : h('img', { src, alt: '', loading: 'lazy' });
   function cell(g) {
     const e = moving(g.small ?? g.v, g.still, g.alt); if (g.w && g.h) e.style.aspectRatio = g.w / g.h;
     if (e.tagName === 'VIDEO') { e.muted = true; seenBy.observe(e); }
@@ -74,25 +77,38 @@ export function funStuff({ h, $, send, toast, state, store }) {
     const r = await fetch(url); if (!r.ok) throw Error(r.status);
     const d = await r.json(); kept.set(url, d); return d;
   }
-  async function page(q, from) {
+  async function giphy(q, at) {
+    const d = await ask(`https://api.giphy.com/v1/gifs/${q ? 'search' : 'trending'}?${new URLSearchParams({ api_key: GIPHY, ...(q && { q: q.slice(0, 50) }), limit: 30, offset: at ?? 0, rating: 'g', bundle: 'messaging_non_clips' })}`);
+    const list = (d.data ?? []).map((g) => { const m = g.images ?? {}, small = m.fixed_width ?? {}, big = m.downsized_small?.mp4 ? m.downsized_small : m.original_mp4 ?? small; return { v: big.mp4 ?? small.mp4 ?? small.url, small: small.mp4 ?? small.url, still: m.fixed_width_still?.url, alt: (g.alt_text || g.title || 'GIF').slice(0, 120), w: +small.width || undefined, h: +small.height || undefined }; }).filter((g) => g.v);
+    const p = d.pagination ?? {}, next = (p.offset ?? 0) + (p.count ?? list.length);
+    return { list, next: next < Math.min(p.total_count ?? 0, 4999) ? next : null };
+  }
+  async function page(q, at) {
+    if (from() === 'giphy') {
+      try { return await giphy(q, at); } catch (e) {
+        // Out of searches, or the key is wrong: use the other source for a while.
+        rest = Date.now() + (e.message === '429' ? 15 : 60) * 60000; if (e.message !== '429') console.warn('GIPHY did not accept the search:', e.message);
+        if (at) return { list: [], next: null };
+      }
+    }
     if (KEY) {
-      const d = await ask(`https://api.klipy.com/v2/${q ? 'search' : 'featured'}?${new URLSearchParams({ key: KEY, ...(q && { q }), limit: 30, contentfilter: 'medium', media_filter: 'gif,mediumgif,tinygif,tinymp4,mp4', ...(from && { pos: from }) })}`);
+      const d = await ask(`https://api.klipy.com/v2/${q ? 'search' : 'featured'}?${new URLSearchParams({ key: KEY, ...(q && { q }), limit: 30, contentfilter: 'medium', media_filter: 'gif,mediumgif,tinygif,tinymp4,mp4', ...(at && { pos: at }) })}`);
       return { list: (d.results ?? []).map((g) => { const m = g.media_formats ?? {}, big = m.mp4 ?? m.mediumgif ?? m.gif ?? m.tinygif, small = m.tinymp4 ?? m.tinygif ?? big; return big && { v: big.url, small: small.url, alt: g.content_description || g.title || 'GIF', w: big.dims?.[0], h: big.dims?.[1] }; }).filter(Boolean), next: d.next || null };
     }
-    const d = await ask(`https://gifs.so/api/rest/gifs?${new URLSearchParams({ ...(q && { q }), limit: 30, ...(from && { offset: from }) })}`);
+    const d = await ask(`https://gifs.so/api/rest/gifs?${new URLSearchParams({ ...(q && { q }), limit: 30, ...(at && { offset: at }) })}`);
     const s = d.sponsors?.[0]; if (s?.url?.startsWith('https://')) { ad.hidden = false; ad.href = s.url; ad.textContent = `Ad: ${s.name}. ${s.description ?? ''}`; }
     return { list: (d.items ?? []).map((g) => ({ v: g.mp4Url ?? g.gifUrl, still: g.thumbnailUrl, alt: (g.description || g.title || 'GIF').slice(0, 120), w: g.width, h: g.height })).filter((g) => g.v), next: d.nextOffset ?? null };
   }
   async function search(q, name = q ? `“${q}”` : 'Trending') {
     const no = ++asked; clear(); back.hidden = false; title.textContent = name; note.textContent = 'Looking…';
-    const load = async (from) => {
+    const load = async (start) => {
       more = null;
       try {
-        const { list, next } = await page(q, from); if (no !== asked) return;
-        note.textContent = KEY ? 'Powered by KLIPY' : 'GIFs from gifs.so'; add(list);
-        if (!list.length && !from) note.textContent = 'Nothing found. Try another word.';
+        const { list, next } = await page(q, start); if (no !== asked) return;
+        note.textContent = credit(); note.classList.toggle('giphy', from() === 'giphy'); if (from() !== 'gifs.so') ad.hidden = true; add(list);
+        if (!list.length && !start) note.textContent = 'Nothing found. Try another word.';
         if (next && list.length) { more = () => load(next); if (grid.scrollHeight <= grid.clientHeight + 40) more(); }
-      } catch (e) { if (no !== asked) return; if (!from) add(ours()); note.textContent = String(e.message) === '429' ? 'That’s a lot of searches. Try again in a minute.' : 'GIF search is not answering. Here are ours.'; }
+      } catch (e) { if (no !== asked) return; if (!start) add(ours()); note.textContent = String(e.message) === '429' ? 'That’s a lot of searches. Try again in a minute.' : 'GIF search is not answering. Here are ours.'; }
     };
     await load();
   }
@@ -100,7 +116,7 @@ export function funStuff({ h, $, send, toast, state, store }) {
   const TOPICS = ['laughing', 'crying', 'dancing', 'clapping', 'angry', 'shocked', 'thumbs up', 'facepalm', 'celebrate', 'bruh', 'good job', 'no', 'yes', 'cat', 'dog', 'love', 'bye', 'sleepy', 'awkward', 'you lose'];
   const tile = (label, go, art) => { const b = h('button', { type: 'button', class: 'topic', onclick: go }, art && h('img', { src: art, alt: '' }), h('span', {}, label)); return b; };
   function home() {
-    asked++; clear(); back.hidden = true; title.textContent = 'Pick a topic or search'; note.textContent = KEY ? 'Powered by KLIPY' : 'GIFs from gifs.so';
+    asked++; clear(); back.hidden = true; title.textContent = 'Pick a topic or search'; note.textContent = credit(); note.classList.toggle('giphy', from() === 'giphy');
     add([tile('★ Favorites', () => { asked++; clear(); back.hidden = false; title.textContent = 'Favorites'; add(favs()); note.textContent = favs().length ? '' : 'Press the star on a GIF to keep it here.'; }, 'assets/gifs/axolotl-love.gif'), tile('Trending', () => search(''), 'assets/gifs/crab-rave.gif'),
       tile('sonos pets', () => { asked++; clear(); back.hidden = false; title.textContent = 'sonos pets'; add(ours()); note.textContent = ''; }, 'assets/gifs/cat-party.gif'),
       ...TOPICS.map((t, i) => tile(t, () => { find.value = t; search(t); }, `assets/gifs/${OURS[(i * 5 + 3) % OURS.length]}.gif`))]);

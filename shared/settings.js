@@ -4,10 +4,12 @@
 import { BEATS } from './beats.js';
 import { SCHEMES } from './rhymes.js';
 
-export const CATEGORIES = {
+// Each word gets a capital letter, except little words like "and". New categories get this by themselves.
+const titled = (name) => name.replace(/[^\s-]+/g, (w, at) => at && /^(a|an|and|at|by|for|from|in|of|on|or|the|to|vs|with)$/i.test(w) ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1));
+export const CATEGORIES = Object.fromEntries(Object.entries({
   games: 'Video games', movies: 'Movies', animation: 'Animation', heroes: 'Superheroes and Villains', music: 'Music', people: 'Famous people', brands: 'Brands',
   animals: 'Animals', food: 'Food', landmarks: 'Landmarks', cars: 'Cars', flags: 'Flags', outlines: 'Country shapes',
-};
+}).map(([k, v]) => [k, titled(v)]));
 // Shown when someone points at or presses a category.
 export const CATEGORY_TIPS = {
   games: 'Name the video game from a screenshot, its music or a famous line. Once in a while it’s a console instead.',
@@ -50,7 +52,7 @@ export const SETTINGS = [
   { key: 'qCats', game: 'quiz', basic: true, group: 'Questions', type: 'multi', label: 'Categories', options: CATEGORIES, tips: CATEGORY_TIPS, def: Object.keys(CATEGORIES) },
   { key: 'qKind', game: 'quiz', basic: true, group: 'Questions', type: 'select', label: 'Question type', options: { all: 'Everything', pic: 'Pictures only', audio: 'Audio only', text: 'Words only' }, def: 'all',
     // Shown when someone points at or presses that choice.
-    tips: { audio: 'Only includes Video games, Movies, Animation and Music.', text: 'Only includes Video games.' } },
+    tips: { audio: 'Only includes Video Games, Movies, Animation and Music.', text: 'Only includes Video Games.' } },
   { key: 'qCustom', game: 'quiz', group: 'Questions', type: 'select', label: 'Your own questions', options: { off: 'Off', mix: 'Mixed in', only: 'Only mine' }, def: 'off' },
   { key: 'qEnd', game: 'quiz', basic: true, group: 'Winning', type: 'select', label: 'Play until', options: { score: 'Someone hits a score', rounds: 'Questions run out' }, def: 'score' },
   { key: 'qTarget', game: 'quiz', basic: true, group: 'Winning', type: 'range', label: 'Score to win', min: 20, max: 500, step: 10, def: 100, when: (s) => s.qEnd === 'score' },

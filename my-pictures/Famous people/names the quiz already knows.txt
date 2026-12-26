@@ -1,0 +1,383 @@
+How to add a famous person
+1. Save a photo of them that you are allowed to use.
+2. Name the file after them, for example  Zendaya.jpg
+3. Upload it to this folder. That's all. It joins the quiz about a minute later.
+
+The quiz already knows the difficulty and the other accepted answers for everyone below
+(so MrBeast.jpg also accepts "Jimmy Donaldson"). Anyone else works too.
+
+EASY
+Tom Hanks
+Leonardo DiCaprio
+Brad Pitt
+Johnny Depp
+Will Smith
+Dwayne Johnson
+Tom Cruise
+Robert Downey Jr.
+Keanu Reeves
+Morgan Freeman
+Jim Carrey
+Adam Sandler
+Ryan Reynolds
+Jack Black
+Kevin Hart
+Samuel L. Jackson
+Tom Holland
+Chris Hemsworth
+Chris Evans
+Chris Pratt
+Arnold Schwarzenegger
+Sylvester Stallone
+Daniel Radcliffe
+Emma Watson
+Rupert Grint
+Jackie Chan
+Bruce Lee
+Robin Williams
+Charlie Chaplin
+Marilyn Monroe
+Jennifer Lawrence
+Scarlett Johansson
+Angelina Jolie
+Zendaya
+Margot Robbie
+Anne Hathaway
+Taylor Swift
+Beyoncé
+Rihanna
+Ariana Grande
+Billie Eilish
+Lady Gaga
+Katy Perry
+Adele
+Justin Bieber
+Ed Sheeran
+Bruno Mars
+Drake
+Eminem
+Michael Jackson
+Elvis Presley
+Freddie Mercury
+Elton John
+Snoop Dogg
+Kanye West
+Jay-Z
+The Weeknd
+Harry Styles
+Post Malone
+Bob Marley
+John Lennon
+Paul McCartney
+MrBeast
+PewDiePie
+Markiplier
+KSI
+Logan Paul
+Jake Paul
+IShowSpeed
+Kai Cenat
+Ninja
+Oprah Winfrey
+Gordon Ramsay
+Bill Nye
+David Attenborough
+Steve Irwin
+Bob Ross
+Walt Disney
+Steven Spielberg
+LeBron James
+Michael Jordan
+Kobe Bryant
+Stephen Curry
+Shaquille O'Neal
+Lionel Messi
+Cristiano Ronaldo
+Neymar
+David Beckham
+Tom Brady
+Patrick Mahomes
+Serena Williams
+Usain Bolt
+Muhammad Ali
+Tiger Woods
+Mike Tyson
+Simone Biles
+Michael Phelps
+Albert Einstein
+Stephen Hawking
+Bill Gates
+Steve Jobs
+Elon Musk
+Mark Zuckerberg
+Jeff Bezos
+Martin Luther King Jr.
+Abraham Lincoln
+Barack Obama
+Donald Trump
+Joe Biden
+John F. Kennedy
+Nelson Mandela
+Mahatma Gandhi
+Winston Churchill
+Queen Elizabeth II
+Princess Diana
+
+MEDIUM
+Benedict Cumberbatch
+Mark Ruffalo
+Jeremy Renner
+Paul Rudd
+Hugh Jackman
+Ryan Gosling
+Christian Bale
+Matt Damon
+Ben Affleck
+George Clooney
+Harrison Ford
+Mark Hamill
+Nicolas Cage
+Bruce Willis
+Vin Diesel
+Jason Statham
+Jason Momoa
+Idris Elba
+Denzel Washington
+Eddie Murphy
+Will Ferrell
+Steve Carell
+Ben Stiller
+Owen Wilson
+Seth Rogen
+Jonah Hill
+Danny DeVito
+Willem Dafoe
+Timothée Chalamet
+Robert Pattinson
+Pedro Pascal
+Cillian Murphy
+Heath Ledger
+Joaquin Phoenix
+Al Pacino
+Robert De Niro
+Clint Eastwood
+Patrick Stewart
+Ian McKellen
+Rowan Atkinson
+Macaulay Culkin
+Michael J. Fox
+Meryl Streep
+Julia Roberts
+Sandra Bullock
+Emma Stone
+Natalie Portman
+Reese Witherspoon
+Gal Gadot
+Brie Larson
+Viola Davis
+Whoopi Goldberg
+Betty White
+Audrey Hepburn
+Jennifer Aniston
+Lucy Liu
+Awkwafina
+Ringo Starr
+George Harrison
+David Bowie
+Prince
+Madonna
+Stevie Wonder
+Kendrick Lamar
+Travis Scott
+Bad Bunny
+Shakira
+Selena Gomez
+Olivia Rodrigo
+Sabrina Carpenter
+Dua Lipa
+Doja Cat
+Nicki Minaj
+Cardi B
+Alicia Keys
+Whitney Houston
+Dolly Parton
+Aretha Franklin
+Tina Turner
+Cher
+Mariah Carey
+Celine Dion
+Kurt Cobain
+Jimi Hendrix
+Mick Jagger
+Bob Dylan
+Bruce Springsteen
+Tupac Shakur
+The Notorious B.I.G.
+Dr. Dre
+50 Cent
+Lil Wayne
+Lil Nas X
+Tyler, the Creator
+Usher
+Pharrell Williams
+Psy
+Frank Sinatra
+Louis Armstrong
+Johnny Cash
+Jacksepticeye
+Mark Rober
+Marques Brownlee
+DanTDM
+Khaby Lame
+Emma Chamberlain
+Lilly Singh
+Pokimane
+Valkyrae
+xQc
+Casey Neistat
+Michael Stevens
+Linus Sebastian
+Ryan Higa
+Ludwig
+CaseOh
+Ryan Trahan
+Rhett McLaughlin
+Link Neal
+Dream
+TommyInnit
+Unspeakable
+Preston
+Smosh
+Ellen DeGeneres
+Jimmy Fallon
+Jimmy Kimmel
+Conan O'Brien
+Stephen Colbert
+James Corden
+Steve Harvey
+Simon Cowell
+Guy Fieri
+Mister Rogers
+LeVar Burton
+Bear Grylls
+Neil deGrasse Tyson
+Penn Jillette
+David Blaine
+Trevor Noah
+Kelly Clarkson
+George Lucas
+Tim Burton
+James Cameron
+Christopher Nolan
+Quentin Tarantino
+Alfred Hitchcock
+Stan Lee
+Jim Henson
+Hayao Miyazaki
+Shigeru Miyamoto
+Kylian Mbappé
+Pelé
+Diego Maradona
+Travis Kelce
+Peyton Manning
+Roger Federer
+Rafael Nadal
+Novak Djokovic
+Venus Williams
+Naomi Osaka
+Lewis Hamilton
+Shohei Ohtani
+Babe Ruth
+Jackie Robinson
+Magic Johnson
+Larry Bird
+Tony Hawk
+Shaun White
+Conor McGregor
+Hulk Hogan
+Megan Rapinoe
+Caitlin Clark
+Marie Curie
+Nikola Tesla
+Thomas Edison
+Alexander Graham Bell
+Charles Darwin
+Sigmund Freud
+Neil Armstrong
+Buzz Aldrin
+Amelia Earhart
+Rosa Parks
+Helen Keller
+Mother Teresa
+Theodore Roosevelt
+Franklin D. Roosevelt
+George W. Bush
+Bill Clinton
+Ronald Reagan
+Richard Nixon
+King Charles III
+Prince William
+Prince Harry
+Michelle Obama
+Kate Middleton
+Pablo Picasso
+Salvador Dalí
+Frida Kahlo
+Andy Warhol
+Stephen King
+J. K. Rowling
+J. R. R. Tolkien
+Dr. Seuss
+Roald Dahl
+Mark Twain
+Edgar Allan Poe
+Ernest Hemingway
+Charles Dickens
+Agatha Christie
+Harry Houdini
+Malala Yousafzai
+Jane Goodall
+Che Guevara
+Malcolm X
+Colonel Sanders
+
+HARD
+Florence Pugh
+Saoirse Ronan
+Lupita Nyong'o
+Cate Blanchett
+Helen Mirren
+Judi Dench
+Maggie Smith
+Gary Oldman
+Anthony Hopkins
+Jeff Goldblum
+Christopher Walken
+Steve Buscemi
+Woody Harrelson
+Matthew McConaughey
+Andrew Garfield
+Tobey Maguire
+John Cena
+CaptainSparklez
+VanossGaming
+Zoella
+Tom Scott
+Destin Sandlin
+Philip DeFranco
+Hank Green
+John Green
+Simone Giertz
+Bella Poarch
+Addison Rae
+Matt Groening
+Stephen Hillenburg
+Hideo Kojima
+Gabe Newell
+Katherine Johnson
+Alan Turing
+J. Robert Oppenheimer
+Yuri Gagarin
+Tim Cook
+Warren Buffett
+

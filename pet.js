@@ -122,7 +122,9 @@ export function startPet({ h, $, store }) {
   const coat = store.get('coats', {}), dress = (id) => { const p = PETS[id]; p.colors = p.coats[(((coat[id] ?? 0) % p.coats.length) + p.coats.length) % p.coats.length]; };
   Object.keys(PETS).forEach(dress);
   const el = h('canvas', { id: 'pet', width: W * PX, height: H * PX, role: 'img', hidden: true }), ctx = el.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)');
-  document.body.append(el);
+  // The Zs that float up from its head while it sleeps.
+  const zzz = h('div', { class: 'zzz', hidden: true, 'aria-hidden': 'true' }, h('i', {}, 'z'), h('i', {}, 'z'), h('i', {}, 'Z'));
+  document.body.append(el, zzz);
   const pointer = { x: -1, y: -1, at: 0 };
   // `y` is where its feet are. `on` is the line it stands on.
   const pet = { x: 0, y: 0, vy: 0, dir: 1, mode: 'sit', until: 0, on: null, seed: 0, held: null, squash: 0, blink: 0, love: 0 };
@@ -161,7 +163,7 @@ export function startPet({ h, $, store }) {
     const now = performance.now();
     if (now - barAt > 200) {
       barAt = now;
-      bar = [...document.querySelectorAll('header>:not(#headroom),#headroom>*,.who button,.who input,.who label')].map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height);
+      bar = [...document.querySelectorAll('header>:not(#headroom),#headroom>*,.who button,.who input,.who label,.reactbar')].map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height);
     }
     const wide = W * PX, tall = H * PX, near = bar.filter((b) => b.bottom > r.y - tall + 4 && b.top < r.y && b.right > r.a && b.left < r.b).sort((x, y) => x.left - y.left);
     const out = []; let from = r.a - 4;
@@ -222,6 +224,8 @@ export function startPet({ h, $, store }) {
     const lift = pet.held ? Math.floor(now / 140) % 2 === 0 : false, bob = walking ? legs === 0 : pose !== 'stand' && Math.floor(now / 900) % 2 === 0;
     const key = [kind, legs, pose, look, blink, dir, bob, lift].join();
     if (key !== shown) { shown = key; draw(el, p, { legs, pose, look, blink, dir, bob, lift }); }
+    const asleep = pose === 'sleep'; if (zzz.hidden === asleep) zzz.hidden = !asleep;
+    if (asleep) { zzz.style.setProperty('--way', dir); zzz.style.transform = `translate(${Math.round(pet.x + wide / 2 + (p.sideways ? 16 : dir * 22))}px,${Math.round(pet.y - (p.sleep ? 30 : 46))}px)`; }
     pet.squash = Math.max(0, pet.squash - dt * 5);
     el.style.transform = `translate(${Math.round(pet.x)}px,${Math.round(pet.y - tall)}px) scaleY(${(1 - 0.22 * Math.sin(pet.squash * Math.PI)).toFixed(3)})`;
   }
@@ -241,7 +245,7 @@ export function startPet({ h, $, store }) {
   const menu = $('petmenu'), btn = $('petbtn');
   function icon(c, id) { if (PETS[id]) draw(c, PETS[id], { px: c.width / W }); else c.getContext('2d').clearRect(0, 0, c.width, c.height); }
   function set(id) {
-    const had = !!PETS[kind]; kind = id; store.set('pet', id); el.hidden = !PETS[id]; shown = '';
+    const had = !!PETS[kind]; kind = id; store.set('pet', id); el.hidden = !PETS[id]; shown = ''; zzz.hidden = true;
     el.setAttribute('aria-label', PETS[id] ? `Your pet ${PETS[id].name.toLowerCase()}. Drag to move it` : '');
     if (PETS[id] && !had) { const r = home().e.getBoundingClientRect(); pet.x = innerWidth * rnd(0.3, 0.55); pet.y = r.bottom; land(home()); }
     icon($('peticon'), PETS[id] ? id : 'none'); btn.classList.toggle('none', !PETS[id]);

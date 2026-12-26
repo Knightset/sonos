@@ -272,7 +272,9 @@ async function create(game) {
 // Two bright notes for your own correct answer, a softer ding when someone else gets it.
 const rightSound = () => { beep([784, 1047, 1568], 0.085); }, otherSound = () => { beep([659, 988], 0.07, 0.6); };
 // Pictures for the next few questions load ahead of time, so they are there the moment a question is.
-const ready = new Map(), flagUrl = (f) => `assets/flags/${f}.svg`;
+// The page beside the chat keeps all its flags in one file.
+const flagUrls = {}, flagsIn = window.BLURT_LOCAL ? pack('flags').then((all) => { for (const [k, v] of Object.entries(all)) flagUrls[k] = URL.createObjectURL(new Blob([v], { type: 'image/svg+xml' })); }).catch(() => {}) : null;
+const ready = new Map(), flagUrl = (f) => flagUrls[f] ?? `assets/flags/${f}.svg`;
 function soon(list) {
   for (const a of list) {
     if (ready.has(a)) { if (ready.get(a).done) send({ t: 'got', v: a }); continue; }
@@ -637,7 +639,9 @@ function media(q) {
   }
   if (m.flag) {
     // Drawings, not photos, so every flag is equally sharp at any size.
-    return h('img', { class: 'pic flag', alt: 'A flag', width: 640, height: 480, decoding: 'sync', src: flagUrl(m.flag), onerror: (e) => slow(e.target) });
+    const i = h('img', { class: 'pic flag', alt: 'A flag', width: 640, height: 480, decoding: 'sync' }), go = () => { i.onerror = () => slow(i); i.src = flagUrl(m.flag); };
+    if (flagsIn && !flagUrls[m.flag]) flagsIn.then(go); else go();
+    return i;
   }
   if (m.map) {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');

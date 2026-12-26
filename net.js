@@ -32,7 +32,7 @@ const deezer = (id) => new Promise((ok, no) => {
 });
 // Your own pictures: anything in the repository's my-pictures folder joins the quiz. See the note in that folder.
 async function mine(into) {
-  const { CATEGORIES } = await import('./shared/settings.js');
+  const { CATEGORIES } = await import('./shared/settings.js'); const { person } = await import('./shared/names.js');
   const at = window.SONOS_REPO ?? (location.hostname.endsWith('.github.io') ? `${location.hostname.split('.')[0]}/${location.pathname.split('/')[1] || location.hostname}` : null);
   if (!at) return;
   const list = async (dir) => { const r = await fetch(`https://api.github.com/repos/${at}/contents/${dir}`); return r.ok ? r.json() : []; };
@@ -45,7 +45,7 @@ async function mine(into) {
       if (!/\.(jpe?g|png|webp)$/i.test(f.name)) continue;
       const answers = f.name.replace(/\.\w+$/, '').replace(/ \(\d+\)$/, '').split(';').map((x) => x.trim()).filter(Boolean), key = cat + '|' + answers[0]?.toLowerCase();
       if (!answers.length) continue;
-      if (!groups.has(key)) groups.set(key, [cat, 2, ask[cat] ?? 'What is this?', answers, { pics: [] }]);
+      if (!groups.has(key)) { const who = cat === 'people' ? person(answers) : { diff: 2, answers }; groups.set(key, [cat, who.diff, ask[cat] ?? 'What is this?', who.answers, { pics: [] }]); }
       groups.get(key)[4].pics.push([f.path.split('/').map(encodeURIComponent).join('/'), 'your own collection', null]);
     }
   }

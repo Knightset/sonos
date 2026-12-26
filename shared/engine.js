@@ -87,7 +87,7 @@ const GAMES = ['quiz', 'bee', 'rap'];
 const FACE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 const FACE_MOST = 60000, GIF_MOST = 900000, CHAT_GIF_MOST = 2800000;
 // Moving pictures in the chat come from these places, or are sent along as a file.
-const GIF_FROM = /^(https:\/\/(static\.klipy\.com|media\.gifs\.so)\/[\w\-./%]+|assets\/gifs\/[a-z-]+\.gif)$/;
+const GIF_FROM = /^(https:\/\/(static\.klipy\.com|media\.gifs\.so|media\d?\.giphy\.com|i\.giphy\.com)\/[\w\-./%]+(\?[\w\-.=&%]*)?|assets\/gifs\/[a-z-]+\.gif)$/;
 const AHEAD = 8; // how many quiz questions are picked and loaded in advance
 export const VOICE_RATE = 16000;
 const VOICE = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -296,15 +296,16 @@ export class Room {
       const at = free.filter((x) => x.cat === want || x.cat === 'custom');
       if (at.length) free = at;
     }
-    // Every category has the same chance, except that ones asked a moment ago are less likely for a while. Inside a category it's pure luck.
+    // Every category that is switched on has exactly the same chance, however many questions it holds. The only thing that
+    // changes it is having just been asked, which makes a category less likely for a few questions, the same way for all.
     if (this.game === 'quiz') {
-      const wordy = (x) => !!x.media?.clues, seen = free.filter((x) => !wordy(x));
-      const cats = [...new Set(free.map((x) => x.cat))];
-      const photos = this.extra.some((x) => x[0] === 'people'), chance = (c) => seen.length && !seen.some((x) => x.cat === c) ? CLUE_SHARE * 2 : c === 'people' && !photos ? 0.2 : 1;
-      const rest = (c) => { const ago = this.lately.lastIndexOf(c); return ago < 0 ? 1 : [0.12, 0.35, 0.6, 0.8][this.lately.length - 1 - ago] ?? 1; }, odds = cats.map((c) => chance(c) * rest(c));
+      const wordy = (x) => !!x.media?.clues, cats = [...new Set(all.map((x) => x.cat))];
+      const odds = cats.map((c) => { const ago = this.lately.lastIndexOf(c); return ago < 0 ? 1 : [0.12, 0.35, 0.6, 0.8][this.lately.length - 1 - ago] ?? 1; });
       let n = Math.random() * odds.reduce((t, o) => t + o, 0);
       const c = cats.find((_, i) => (n -= odds[i]) < 0) ?? cats[0];
       this.lately = [...this.lately, c].slice(-4);
+      // A small category that has been used up starts over, so it keeps its share.
+      if (!free.some((x) => x.cat === c)) for (const x of all) if (x.cat === c) { used.delete(x.key); free.push(x); }
       free = free.filter((x) => x.cat === c);
       const share = CLUE_SHARE;
       // Some kinds of question are kept rare, so the rest of the category isn't drowned out.
