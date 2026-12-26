@@ -17,7 +17,7 @@ export const CATEGORY_TIPS = {
   animation: 'Name the cartoon character, show or animated movie from a picture or theme song.',
   heroes: 'Name the comic book hero or villain in the picture.',
   music: 'Name the song you hear. A few instruments and music symbols too.',
-  people: 'Name the famous person in the photo.',
+  people: 'Name the famous person in the picture, from rulers and explorers to artists and scientists.',
   brands: 'Name the brand from its logo, with the name hidden.',
   animals: 'Name the animal in the photo. A few dog breeds too.',
   food: 'Name the dish, fruit or other food in the photo.',
