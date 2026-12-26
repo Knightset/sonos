@@ -113,7 +113,7 @@ const PETS = {
     ],
   },
 };
-const W = 22, H = 18, PX = 3;
+const W = 22, H = 18, PX = 3, SPACE = 4;
 for (const p of Object.values(PETS)) p.colors = p.coats[0];
 
 export function startPet({ h, $, store }) {
@@ -155,6 +155,20 @@ export function startPet({ h, $, store }) {
   const FLOOR = { e: document.documentElement, floor: true };
   const box = (l) => { if (l.floor) return { a: 0, b: innerWidth, y: innerHeight }; const r = l.e.getBoundingClientRect(); return r.width > 90 && r.height ? { a: r.left, b: r.right, y: r[l.side] } : null; };
   const lines = () => LINES.flatMap(([q, side]) => [...document.querySelectorAll(q)].map((e) => ({ e, side }))).filter((l) => { const r = box(l); return r && r.y > 30 && r.y < innerHeight - 6; }).concat(FLOOR);
+  // The parts of a line it can use: wherever its body wouldn't cover a button in the top bar or in the row under it on the front page.
+  let bar = [], barAt = 0;
+  function gaps(r) {
+    const now = performance.now();
+    if (now - barAt > 200) {
+      barAt = now;
+      bar = [...document.querySelectorAll('header>:not(#headroom),#headroom>*,.who button,.who input,.who label')].map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height);
+    }
+    const wide = W * PX, tall = H * PX, near = bar.filter((b) => b.bottom > r.y - tall + 4 && b.top < r.y && b.right > r.a && b.left < r.b).sort((x, y) => x.left - y.left);
+    const out = []; let from = r.a - 4;
+    for (const b of [...near, { left: r.b + 4 + SPACE, right: 0 }]) { if (b.left - SPACE - from >= wide) out.push([from, b.left - SPACE - wide]); from = Math.max(from, b.right + SPACE); }
+    return out;
+  }
+  const inside = (spots, x, slack = 0) => spots.find(([lo, hi]) => x >= lo - slack && x <= hi + slack);
   const home = () => ({ e: document.querySelector('header'), side: 'bottom' });
   function land(line) { pet.on = line; pet.vy = 0; pet.squash = 1; choose('sit', rnd(1, 2.5)); }
   function choose(mode, secs) { pet.mode = mode; pet.until = performance.now() + secs * 1000; if (mode === 'walk') pet.dir = Math.random() < 0.5 ? -1 : 1; }
@@ -175,16 +189,28 @@ export function startPet({ h, $, store }) {
     if (pet.held) { pet.x = pointer.x - wide / 2; pet.y = pointer.y + tall * 0.55; } else if (pet.on) {
       const r = pet.on.e.isConnected && box(pet.on);
       if (!r || r.y < 24 || (r.y > innerHeight + 2 && !pet.on.floor)) { pet.on = null; if (!r || r.y < 24) { pet.y = Math.max(pet.y, 0); } } else {
-        pet.y = r.y; const lo = r.a - 4, hi = Math.max(lo, r.b - wide + 4);
-        if (pet.mode === 'walk') { pet.x += pet.dir * p.speed * dt; if (pet.x <= lo) pet.dir = 1; if (pet.x >= hi) pet.dir = -1; }
-        pet.x = Math.max(lo, Math.min(hi, pet.x));
+        pet.y = r.y; const spots = gaps(r), spot = inside(spots, pet.x, 1);
+        // No room left between the buttons, so it hops down and comes back up when there is.
+        if (!spots.length) { pet.away ||= pet.on.e.matches('header'); pet.on = null; pet.y += 2; } else if (!spot) {
+          // The buttons moved. It jumps to the closest free spot.
+          const off = ([lo, hi]) => Math.max(lo - pet.x, pet.x - hi), [lo, hi] = spots.sort((a, b) => off(a) - off(b))[0];
+          pet.x = Math.max(lo, Math.min(hi, pet.x)); pet.squash = 1;
+        } else {
+          const [lo, hi] = spot;
+          if (pet.mode === 'walk') { pet.x += pet.dir * p.speed * dt; if (pet.x <= lo) pet.dir = 1; if (pet.x >= hi) pet.dir = -1; }
+          pet.x = Math.max(lo, Math.min(hi, pet.x));
+        }
         if (now > pet.until) next();
       }
     } else {
       // Falling until there is a line underneath. The bottom of the window catches it if nothing else does.
       const was = pet.y; pet.vy = Math.min(1500, pet.vy + 2200 * dt); pet.y += pet.vy * dt;
-      const mid = pet.x + wide / 2, hit = lines().map((l) => [l, box(l)]).filter(([, r]) => r.y >= was - 1 && r.y <= pet.y && mid > r.a && mid < r.b).sort((a, b) => a[1].y - b[1].y)[0];
+      const hit = lines().map((l) => [l, box(l)]).filter(([, r]) => r.y >= was - 1 && r.y <= pet.y && inside(gaps(r), pet.x, r.y >= innerHeight ? 1e4 : 24)).sort((a, b) => a[1].y - b[1].y)[0];
       if (hit) { pet.y = hit[1].y; land(hit[0]); } else if (pet.y > innerHeight + tall) { pet.y = -10; pet.vy = 0; pet.x = Math.max(8, Math.min(innerWidth - wide - 8, pet.x)); }
+    }
+    if (pet.away && pet.on && !pet.held && pet.mode !== 'sleep') {
+      const r = box(home()), spots = r && r.y >= 24 ? gaps(r) : [];
+      if (spots.length) { const [lo, hi] = spots.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0]; pet.away = false; pet.x = rnd(lo, hi); pet.y = r.y; land(home()); }
     }
     // It watches the pointer while it moves, and otherwise looks out at you.
     const awake = now - pointer.at < 4000, dx = pointer.x - (pet.x + wide / 2), dy = pointer.y - (pet.y - tall * 0.6), far = Math.hypot(dx, dy) > 24;
@@ -202,7 +228,7 @@ export function startPet({ h, $, store }) {
 
   // ---------- Picking it up ----------
   addEventListener('pointermove', (e) => { pointer.x = e.clientX; pointer.y = e.clientY; pointer.at = performance.now(); if (pet.held) pet.held.moved ||= Math.hypot(e.clientX - pet.held.x, e.clientY - pet.held.y) > 5; }, { passive: true });
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); pointer.x = e.clientX; pointer.y = e.clientY; pet.held = { x: e.clientX, y: e.clientY, moved: false }; pet.on = null; el.classList.add('held'); });
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); pointer.x = e.clientX; pointer.y = e.clientY; pet.held = { x: e.clientX, y: e.clientY, moved: false }; pet.on = null; pet.away = false; el.classList.add('held'); });
   const drop = () => { if (!pet.held) return; pet.held = null; pet.vy = 0; pet.mode = 'sit'; el.classList.remove('held'); };
   // It likes to stand on the top bar. A plain click goes through it to whatever button is behind.
   el.addEventListener('pointerup', (e) => {

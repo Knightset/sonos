@@ -10,7 +10,7 @@ export const CATEGORIES = {
 };
 // Shown when someone points at or presses a category.
 export const CATEGORY_TIPS = {
-  games: 'Name the game from a screenshot, its music or a quote. Some consoles and gadgets too.',
+  games: 'Name the video game from a screenshot, its music or a famous line. Once in a while it’s a console instead.',
   movies: 'Name the movie from a scene or its music. Some TV show themes too.',
   animation: 'Name the cartoon character, show or animated movie from a picture or theme song.',
   heroes: 'Name the comic book hero or villain in the picture.',
@@ -26,7 +26,7 @@ export const CATEGORY_TIPS = {
 };
 // The page beside the chat has no screenshots or songs, so these are different there.
 export const LOCAL_TIPS = {
-  games: 'Name the game from clues, or the console or gadget in the picture.',
+  games: 'Name the video game from written clues. Sometimes it’s a picture of a console instead.',
   movies: 'Name the movie from clues.',
   animation: 'Name the cartoon from clues.',
   heroes: 'Name the hero or villain from clues.',

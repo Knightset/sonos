@@ -475,6 +475,19 @@ function fitTip(e) {
   const row = l.parentElement.getBoundingClientRect(), at = l.getBoundingClientRect(), left = at.left + (at.width - tip.offsetWidth) / 2;
   tip.style.left = Math.max(row.left, Math.min(row.right - tip.offsetWidth, left)) - at.left - l.clientLeft + 'px';
 }
+// On a phone, holding a category shows its note without turning it on or off.
+let held = null, holding = 0;
+const letGo = () => { clearTimeout(holding); held?.classList.remove('noted'); held = null; };
+function hold(e) {
+  if (e.pointerType === 'mouse') return;
+  const l = e.currentTarget, x = e.clientX, y = e.clientY, off = new AbortController(), on = { signal: off.signal };
+  letGo(); let shown = false;
+  holding = setTimeout(() => { shown = true; held = l; fitTip({ currentTarget: l }); l.classList.add('noted'); navigator.vibrate?.(12); }, 420);
+  const stop = () => { off.abort(); if (!shown) return clearTimeout(holding); holding = setTimeout(letGo, 3500); };
+  addEventListener('pointermove', (m) => { if (Math.hypot(m.clientX - x, m.clientY - y) > 12 && !shown) clearTimeout(holding); }, on);
+  addEventListener('pointerup', () => { if (shown) { const no = (c) => c.preventDefault(); l.addEventListener('click', no, { capture: true, once: true }); setTimeout(() => l.removeEventListener('click', no, true), 350); } stop(); }, on);
+  addEventListener('pointercancel', stop, on);
+}
 // One setting per row: what it is on the left, the choice on the right. Big choices get the full width.
 function control(s) {
   const id = 'set-' + s.key, put = (v) => send({ t: 'set', v: { [s.key]: v } });
@@ -491,8 +504,8 @@ function control(s) {
     return row([label(), h('div', { class: 'ctl' }, h('div', { class: 'seg' }, ...all.map(([k, n]) => pick(k, n, tipFor(s, k)))), mine && isHost() && h('button', { class: 'btn quiet', type: 'button', id: 'edit-' + s.key, onclick: openEditor }))], all.reduce((t, [, n]) => t + n.length + 4, 0) > 40);
   }
   const all = Object.keys(s.options);
-  return row([label(all.length > 5 && isHost() && h('button', { type: 'button', class: 'link', onclick: () => put(all) }, 'Select all')),
-    h('div', { class: 'chips' }, ...all.map((k) => h('label', { onpointerenter: fitTip, onfocusin: fitTip }, h('input', { type: 'checkbox', value: k, name: s.key, ...(tipFor(s, k) && { 'aria-describedby': `tip-${s.key}-${k}` }), onchange: (e) => {
+  return row([label(all.length > 5 && isHost() && h('button', { type: 'button', class: 'link', onclick: () => put(all) }, 'Select all'), s.tips && h('small', { class: 'tiphint' }, h('span', { class: 'mouse' }, 'Hover over a category to see what it is.'), h('span', { class: 'touch' }, 'Long press a category to see what it is.'))),
+    h('div', { class: 'chips' }, ...all.map((k) => h('label', { onpointerenter: fitTip, onfocusin: fitTip, onpointerdown: hold, oncontextmenu: (e) => { if (e.pointerType !== 'mouse') e.preventDefault(); } }, h('input', { type: 'checkbox', value: k, name: s.key, ...(tipFor(s, k) && { 'aria-describedby': `tip-${s.key}-${k}` }), onchange: (e) => {
       const on = [...document.querySelectorAll(`[name=${s.key}]:checked`)].map((x) => x.value);
       if (!on.length) { e.target.checked = true; return toast('Keep at least one selected.'); }
       put(on);
