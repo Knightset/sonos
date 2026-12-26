@@ -1,5 +1,5 @@
 // Helps with your own pictures in my-pictures/Famous people. Name a file after someone on this list and the quiz already
-// knows how hard they are and what else to accept, so "MrBeast.jpg" is enough. Anyone else works too.
+// knows how hard they are and what else to accept, so "Zendaya.jpg" is enough. Anyone else works too.
 // Each line: difficulty 1-3, then the name, then other answers that count.
 const LIST = `
 1 Tom Hanks|1 Leonardo DiCaprio;DiCaprio|1 Brad Pitt|1 Johnny Depp|1 Will Smith|1 Dwayne Johnson;The Rock;Dwayne The Rock Johnson|1 Tom Cruise|1 Robert Downey Jr.;RDJ;Robert Downey Junior|1 Keanu Reeves|1 Morgan Freeman
@@ -14,7 +14,7 @@ const LIST = `
 1 Snoop Dogg|1 Kanye West;Ye;Kanye|1 Jay-Z;Jay Z|1 The Weeknd;Weeknd|1 Harry Styles|1 Post Malone|1 Bob Marley;Marley|1 John Lennon;Lennon|1 Paul McCartney;McCartney|2 Ringo Starr|2 George Harrison|2 David Bowie;Bowie|2 Prince|2 Madonna|2 Stevie Wonder
 2 Kendrick Lamar|2 Travis Scott|2 Bad Bunny|2 Shakira|2 Selena Gomez|2 Olivia Rodrigo|2 Sabrina Carpenter|2 Dua Lipa|2 Doja Cat|2 Nicki Minaj|2 Cardi B|2 Alicia Keys|2 Whitney Houston|2 Dolly Parton|2 Aretha Franklin|2 Tina Turner|2 Cher|2 Mariah Carey|2 Celine Dion
 2 Kurt Cobain;Cobain|2 Jimi Hendrix;Hendrix|2 Mick Jagger|2 Bob Dylan|2 Bruce Springsteen;Springsteen|2 Tupac Shakur;Tupac;2Pac|2 The Notorious B.I.G.;Biggie;Biggie Smalls;Notorious BIG|2 Dr. Dre;Dr Dre|2 50 Cent|2 Lil Wayne|2 Lil Nas X|2 Tyler, the Creator|2 Usher|2 Pharrell Williams;Pharrell|2 Psy|2 Frank Sinatra;Sinatra|2 Louis Armstrong|2 Johnny Cash
-1 MrBeast;Mr Beast;Jimmy Donaldson|1 PewDiePie;Felix Kjellberg|1 Markiplier;Mark Fischbach|1 KSI;JJ Olatunji|1 Logan Paul|1 Jake Paul|1 IShowSpeed;Speed;Darren Watkins Jr.|1 Kai Cenat|1 Ninja;Tyler Blevins|2 Jacksepticeye;Sean McLoughlin|2 Mark Rober|2 Marques Brownlee;MKBHD
+1 PewDiePie;Felix Kjellberg|1 Markiplier;Mark Fischbach|1 KSI;JJ Olatunji|1 Logan Paul|1 Jake Paul|1 IShowSpeed;Speed;Darren Watkins Jr.|1 Kai Cenat|1 Ninja;Tyler Blevins|2 Jacksepticeye;Sean McLoughlin|2 Mark Rober|2 Marques Brownlee;MKBHD
 2 DanTDM;Dan Middleton|2 Khaby Lame|2 Emma Chamberlain|2 Lilly Singh|2 Pokimane|2 Valkyrae|2 xQc;Felix Lengyel|2 Casey Neistat|2 Michael Stevens;Vsauce|2 Linus Sebastian;Linus Tech Tips|2 Ryan Higa;nigahiga|2 Ludwig;Ludwig Ahgren|2 CaseOh|2 Ryan Trahan|2 Rhett McLaughlin;Rhett|2 Link Neal;Link
 2 Dream|2 TommyInnit|2 Unspeakable|2 Preston|2 Smosh|3 CaptainSparklez;Jordan Maron|3 VanossGaming;Vanoss|3 Zoella;Zoe Sugg|3 Tom Scott|3 Destin Sandlin;Smarter Every Day|3 Philip DeFranco|3 Hank Green|3 John Green|3 Simone Giertz|3 Bella Poarch|3 Addison Rae
 1 Oprah Winfrey;Oprah|1 Gordon Ramsay;Ramsay|1 Bill Nye;Bill Nye the Science Guy|1 David Attenborough;Attenborough|1 Steve Irwin;The Crocodile Hunter|1 Bob Ross|2 Ellen DeGeneres;Ellen|2 Jimmy Fallon|2 Jimmy Kimmel|2 Conan O'Brien;Conan|2 Stephen Colbert;Colbert|2 James Corden|2 Steve Harvey|2 Simon Cowell|2 Guy Fieri|2 Mister Rogers;Fred Rogers;Mr Rogers|2 LeVar Burton|2 Bear Grylls|2 Neil deGrasse Tyson|2 Penn Jillette|2 David Blaine|2 Trevor Noah|2 Kelly Clarkson

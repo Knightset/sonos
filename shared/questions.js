@@ -158,8 +158,6 @@ export const QUESTIONS = [
 ["outlines",2,"Which country has this shape?",["Iraq","Republic of Iraq"],{"map":"m553"}],
 ["flags",1,"Which country has this flag?",["Ireland","Éire","Republic of Ireland","Poblacht na hÉireann"],{"flag":"f242"}],
 ["outlines",1,"Which country has this shape?",["Ireland","Éire","Republic of Ireland","Poblacht na hÉireann"],{"map":"m171"}],
-["flags",1,"Which country has this flag?",["Israel","State of Israel","Medīnat Yisrā'el"],{"flag":"f194"}],
-["outlines",1,"Which country has this shape?",["Israel","State of Israel","Medīnat Yisrā'el"],{"map":"m1091"}],
 ["flags",1,"Which country has this flag?",["Italy","Italian Republic","Repubblica italiana"],{"flag":"f231"}],
 ["outlines",1,"Which country has this shape?",["Italy","Italian Republic","Repubblica italiana"],{"map":"m240"}],
 ["flags",2,"Which country has this flag?",["Ivory Coast","Cote d'Ivoire","Republic of Côte d'Ivoire","République de Côte d'Ivoire"],{"flag":"f729"}],

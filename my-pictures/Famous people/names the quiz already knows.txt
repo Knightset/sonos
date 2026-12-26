@@ -4,7 +4,7 @@ How to add a famous person
 3. Upload it to this folder. That's all. It joins the quiz about a minute later.
 
 The quiz already knows the difficulty and the other accepted answers for everyone below
-(so MrBeast.jpg also accepts "Jimmy Donaldson"). Anyone else works too.
+(so Eminem.jpg also accepts "Slim Shady"). Anyone else works too.
 
 EASY
 Tom Hanks
@@ -69,7 +69,6 @@ Post Malone
 Bob Marley
 John Lennon
 Paul McCartney
-MrBeast
 PewDiePie
 Markiplier
 KSI
