@@ -467,6 +467,8 @@ function inviteBox(host) {
     h('p', {}, 'They open the link, or type the code ', h('b', {}, st.code), ' on the front page.'),
     h('fieldset', { disabled: !host }, control(SETTINGS.find((s) => s.key === 'pub'))));
 }
+// The page beside the chat has no songs, and its word questions are different, so its notes are too.
+const tipFor = (s, k) => !st.local ? s.tips?.[k] : s.key === 'qKind' && k === 'audio' ? s.tips.audio + ' Songs only play on the full website.' : null;
 // One setting per row: what it is on the left, the choice on the right. Big choices get the full width.
 function control(s) {
   const id = 'set-' + s.key, put = (v) => send({ t: 'set', v: { [s.key]: v } });
@@ -475,12 +477,12 @@ function control(s) {
   if (s.type === 'range') return h('label', { class: 'set', id: 'box-' + s.key }, label(), h('span', { class: 'ctl' },
     h('input', { type: 'range', id, min: s.min, max: s.max, step: s.step, oninput: (e) => { $('out-' + s.key).textContent = e.target.value + (s.unit ?? ''); }, onchange: (e) => put(+e.target.value) }), h('output', { id: 'out-' + s.key })));
   if (s.look === 'beats') return row([label(h('small', {}, 'Press play to hear one. Slowest first.')), rap.beatList(s, put, isHost())], true);
-  const pick = (k, n) => h('label', {}, h('input', { type: 'radio', name: s.key, value: k, onchange: () => put(k) }), n);
+  const pick = (k, n, tip) => h('label', {}, h('input', { type: 'radio', name: s.key, value: k, onchange: () => put(k), ...(tip && { 'aria-describedby': `tip-${s.key}-${k}` }) }), n, tip && h('span', { class: 'tip', role: 'tooltip', id: `tip-${s.key}-${k}` }, tip));
   if (s.look === 'scheme') return row([label(h('small', {}, isHost() ? 'Lines with the same color rhyme.' : 'Lines with the same color rhyme. Press any of them to see an example.')), rap.schemeList(put, isHost())], true);
   if (s.look === 'modes') return row([label(), h('div', { class: 'modes' }, ...Object.entries(s.options).map(([k, n]) => pick(k, h('span', {}, h('b', {}, n), h('small', {}, s.helps[k])))))], true);
   if (s.type === 'select') {
-    const mine = s.key === 'qCustom' || s.key === 'bCustom', all = Object.entries(s.options).filter(([k]) => !(st.local && s.key === 'qKind' && k === 'audio')).sort((a, b) => (a[0] === '0' && s.key !== 'bReplays') - (b[0] === '0' && s.key !== 'bReplays'));
-    return row([label(), h('div', { class: 'ctl' }, h('div', { class: 'seg' }, ...all.map(([k, n]) => pick(k, n))), mine && isHost() && h('button', { class: 'btn quiet', type: 'button', id: 'edit-' + s.key, onclick: openEditor }))], all.reduce((t, [, n]) => t + n.length + 4, 0) > 40);
+    const mine = s.key === 'qCustom' || s.key === 'bCustom', all = Object.entries(s.options).sort((a, b) => (a[0] === '0' && s.key !== 'bReplays') - (b[0] === '0' && s.key !== 'bReplays'));
+    return row([label(), h('div', { class: 'ctl' }, h('div', { class: 'seg' }, ...all.map(([k, n]) => pick(k, n, tipFor(s, k)))), mine && isHost() && h('button', { class: 'btn quiet', type: 'button', id: 'edit-' + s.key, onclick: openEditor }))], all.reduce((t, [, n]) => t + n.length + 4, 0) > 40);
   }
   const all = Object.keys(s.options);
   return row([label(all.length > 5 && isHost() && h('button', { type: 'button', class: 'link', onclick: () => put(all) }, 'Select all')),
@@ -509,6 +511,7 @@ function updateLobby() {
   const edit = $(st.game === 'quiz' ? 'edit-qCustom' : 'edit-bCustom');
   if (edit) edit.textContent = n ? `Edit your ${n} ${word}${n === 1 ? '' : 's'}` : `Add your own ${word}s`;
   if (st.game === 'quiz' && !st.available && st.s.qCustom !== 'only') {
+    if (st.local && st.s.qKind === 'audio') { $('avail').textContent = 'This page can’t play songs. Audio only works on the full website.'; return; }
     const names = (st.cats ?? []).map((c) => SETTINGS.find((x) => x.key === 'qCats').options[c]).filter(Boolean);
     $('avail').textContent = names.length ? `Nothing like that in these categories. Turn on ${names.length > 1 ? names.slice(0, -1).join(', ') + ' or ' : ''}${names.at(-1)}.` : 'No questions match. Try another question type or difficulty.'; return;
   }

@@ -24,7 +24,9 @@ export const SETTINGS = [
   // ---- Quiz ----
   { key: 'qDiff', game: 'quiz', basic: true, group: 'Questions', type: 'multi', label: 'Difficulty', options: { 1: 'Easy', 2: 'Medium', 3: 'Hard' }, def: ['1', '2'] },
   { key: 'qCats', game: 'quiz', basic: true, group: 'Questions', type: 'multi', label: 'Categories', options: CATEGORIES, def: Object.keys(CATEGORIES) },
-  { key: 'qKind', game: 'quiz', basic: true, group: 'Questions', type: 'select', label: 'Question type', options: { all: 'Everything', pic: 'Pictures only', audio: 'Audio only', text: 'Words only' }, def: 'all' },
+  { key: 'qKind', game: 'quiz', basic: true, group: 'Questions', type: 'select', label: 'Question type', options: { all: 'Everything', pic: 'Pictures only', audio: 'Audio only', text: 'Words only' }, def: 'all',
+    // Shown when someone points at or presses that choice.
+    tips: { audio: 'Only includes Video games, Movies, Animation and Music.', text: 'Only includes Video games.' } },
   { key: 'qCustom', game: 'quiz', group: 'Questions', type: 'select', label: 'Your own questions', options: { off: 'Off', mix: 'Mixed in', only: 'Only mine' }, def: 'off' },
   { key: 'qEnd', game: 'quiz', basic: true, group: 'Winning', type: 'select', label: 'Play until', options: { score: 'Someone hits a score', rounds: 'Questions run out' }, def: 'score' },
   { key: 'qTarget', game: 'quiz', basic: true, group: 'Winning', type: 'range', label: 'Score to win', min: 20, max: 500, step: 10, def: 100, when: (s) => s.qEnd === 'score' },
