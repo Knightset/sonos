@@ -87,8 +87,8 @@ const GAMES = ['quiz', 'bee', 'rap'];
 const FACE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 const FACE_MOST = 60000, GIF_MOST = 900000, CHAT_GIF_MOST = 2800000;
 // Moving pictures in the chat come from these places, or are sent along as a file.
-const GIF_FROM = /^(https:\/\/static\.klipy\.com\/[\w\-./%]+|assets\/gifs\/[a-z-]+\.gif)$/;
-const AHEAD = 4; // how many quiz questions are picked and loaded in advance
+const GIF_FROM = /^(https:\/\/(static\.klipy\.com|media\.gifs\.so)\/[\w\-./%]+|assets\/gifs\/[a-z-]+\.gif)$/;
+const AHEAD = 8; // how many quiz questions are picked and loaded in advance
 export const VOICE_RATE = 16000;
 const VOICE = /^[A-Za-z0-9+/]+={0,2}$/;
 const barMs = (beat) => 240000 / beat.bpm;
@@ -96,8 +96,10 @@ const barMs = (beat) => 240000 / beat.bpm;
 export class Room {
   // send(playerId, message) delivers to one person; onEmpty() runs when nobody is left.
   // photo(src) gets a picture ready and resolves to the address players should load.
-  constructor({ code, game = 'quiz', send, onEmpty = () => {}, photo = async (src) => src, extra = [], local = false }) {
-    Object.assign(this, { code, send, onEmpty, photo, extra, local });
+  constructor({ code, game = 'quiz', send, onEmpty = () => {}, photo = async (src) => src, extra = [], local = false, direct = false }) {
+    // direct: players load pictures from the very address in the question list, so they can start before the host has checked it.
+    Object.assign(this, { code, send, onEmpty, photo, extra, local, direct });
+    this.lately = [];
     this.game = GAMES.includes(game) ? game : 'quiz';
     this.s = defaults();
     this.players = new Map();
@@ -145,7 +147,7 @@ export class Room {
     // Someone arriving during a knockout game watches until the next one.
     const out = this.phase !== 'lobby' && this.knock();
     this.players.set(p.id, { online: true, score: 0, lives: out ? 0 : this.s.bLives, out, color: this.nextColor++ % COLORS, streak: 0, right: 0, best: 0, ...this.blank(), ...p });
-    if (this.game === 'rap' && this.beat) this.players.get(p.id).words = this.shared;
+    if (this.game === 'rap' && this.beat) this.players.get(p.id).words = this.wordsFor();
     if (['bomb', 'boom'].includes(this.phase)) this.seats.push(p.id);
   }
   blank() { return { done: false, ok: false, ms: 0, gain: 0, said: null, guesses: [], tries: 0, replays: 0 }; }
@@ -268,8 +270,14 @@ export class Room {
     }
     const mine = this.custom.bee.map((w, i) => ({ key: 'c' + i, cat: 'custom', a: [w.w], def: w.d, media: { say: w.w } }));
     if (s.bCustom === 'only') return mine;
-    const bank = WORDS.flatMap((w, i) => s.bDiff.includes(w[0]) ? [{ key: i, cat: w[0], a: [w[1]], def: w[2], media: { voice: [w[0], w[4]] } }] : []);
+    const bank = WORDS.flatMap((w, i) => s.bDiff.includes(w[0]) ? [{ key: i, cat: w[0], a: [w[1]], def: w[2], media: { voice: [typeof w[3] === 'string' ? w[3] : w[0], w[4]] } }] : []);
     return s.bCustom === 'mix' ? [...bank, ...mine] : bank;
+  }
+  // Spelling words are chosen one ahead, so their recording is there in time too.
+  word() {
+    const now = this.wordNext?.pool === this.s.bDiff.join() ? this.wordNext.x : this.pick(), x = this.pick();
+    this.wordNext = { pool: this.s.bDiff.join(), x }; this.ahead = x.media.voice?.[0] ?? null; this.soon();
+    return now;
   }
   pick() {
     const used = this.used[this.game];
@@ -282,13 +290,15 @@ export class Room {
       const at = free.filter((x) => x.cat === want || x.cat === 'custom');
       if (at.length) free = at;
     }
-    // Pure luck: every category has the same chance, and so does every question inside it.
+    // Every category has the same chance, except that ones asked a moment ago are less likely for a while. Inside a category it's pure luck.
     if (this.game === 'quiz') {
       const wordy = (x) => !!x.media?.clues, seen = free.filter((x) => !wordy(x));
-      const cats = [...new Set(free.map((x) => x.cat))].filter((c, _, l) => l.length < 3 || c !== this.lastCat);
-      const photos = this.extra.some((x) => x[0] === 'people'), chance = (c) => seen.length && !seen.some((x) => x.cat === c) ? CLUE_SHARE * 2 : c === 'people' && !photos ? 0.2 : 1, odds = cats.map(chance);
+      const cats = [...new Set(free.map((x) => x.cat))];
+      const photos = this.extra.some((x) => x[0] === 'people'), chance = (c) => seen.length && !seen.some((x) => x.cat === c) ? CLUE_SHARE * 2 : c === 'people' && !photos ? 0.2 : 1;
+      const rest = (c) => { const ago = this.lately.lastIndexOf(c); return ago < 0 ? 1 : [0.12, 0.35, 0.6, 0.8][this.lately.length - 1 - ago] ?? 1; }, odds = cats.map((c) => chance(c) * rest(c));
       let n = Math.random() * odds.reduce((t, o) => t + o, 0);
-      const c = this.lastCat = cats.find((_, i) => (n -= odds[i]) < 0) ?? cats[0];
+      const c = cats.find((_, i) => (n -= odds[i]) < 0) ?? cats[0];
+      this.lately = [...this.lately, c].slice(-4);
       free = free.filter((x) => x.cat === c);
       const share = CLUE_SHARE;
       // Some kinds of question are kept rare, so the rest of the category isn't drowned out.
@@ -312,7 +322,7 @@ export class Room {
     if (list) {
       // One picture out of the several this answer may have.
       const [src, by, link, crop, hide] = list[Math.floor(Math.random() * list.length)];
-      x.credit = { by, link }; x.media = {}; x.loading = true;
+      x.credit = { by, link }; x.media = {}; x.loading = true; if (this.direct && kind === 'pic') x.early = src;
       Promise.resolve(this.photo(src)).then((url) => { x.media = { [kind]: url, ...(crop && { crop }), ...(hide && { hide }) }; }, () => { x.bad = true; }).finally(() => { x.loading = false; x.readyAt = Date.now(); this.soon(); });
     }
     return x;
@@ -320,15 +330,15 @@ export class Room {
 
   // ---- Getting the next questions ready ----
   // The next few questions are picked early, and everyone's browser loads their pictures before they're asked.
-  asset(x) { const m = x.media ?? {}; return m.pic ? 'pic:' + m.pic : m.flag ? 'flag:' + m.flag : m.map ? 'map:' + m.map : m.clip ? 'clip:' + m.clip : null; }
+  asset(x) { if (x.early) return 'pic:' + x.early; const m = x.media ?? {}; return m.pic ? 'pic:' + m.pic : m.flag ? 'flag:' + m.flag : m.map ? 'map:' + m.map : m.clip ? 'clip:' + m.clip : null; }
   fill() {
     this.queue = this.queue.filter((x) => !x.bad);
     while (this.queue.length < Math.min(AHEAD, this.pool().length)) this.queue.push(this.pick());
     this.soon();
   }
   soon() {
-    if (this.game !== 'quiz' || this.closed) return;
-    const list = this.queue.filter((x) => !x.loading && !x.bad).map((x) => this.asset(x)).filter(Boolean), v = JSON.stringify(list);
+    if (this.closed) return;
+    const list = this.game === 'bee' ? (this.ahead ? ['voice:' + this.ahead] : []) : this.game !== 'quiz' ? [] : this.queue.filter((x) => !x.bad && (x.early || !x.loading)).map((x) => this.asset(x)).filter(Boolean), v = JSON.stringify(list);
     for (const p of this.humans()) if (p.online && p.soon !== v && list.length) { p.soon = v; this.send(p.id, { t: 'soon', v: list }); }
   }
   empties() { for (const x of this.queue) this.used.quiz.delete(x.key); this.queue = []; }
@@ -336,14 +346,14 @@ export class Room {
   warm() {
     clearTimeout(this.warming); if (this.phase !== 'lobby') return;
     this.empties(); if (this.game !== 'quiz' || this.closed) return;
-    this.warming = setTimeout(() => { if (this.phase === 'lobby' && this.game === 'quiz' && !this.closed && this.pool().length) { this.warmed = Date.now(); this.fill(); } }, 900);
+    this.warming = setTimeout(() => { if (this.phase === 'lobby' && this.game === 'quiz' && !this.closed && this.pool().length) { this.warmed = Date.now(); this.fill(); } }, 250);
     this.warming.unref?.();
   }
   // Everyone has this picture already, or has had a fair chance to load it.
   settled(x) {
     if (x.loading || x.bad) return false;
     const a = this.asset(x); if (!a || a.startsWith('clip:')) return true;
-    return Date.now() - (x.readyAt ?? 0) > 6000 || this.humans().every((p) => !p.online || x.have.has(p.id));
+    return Date.now() - (x.readyAt ?? 0) > 8000 || this.humans().every((p) => !p.online || x.have.has(p.id));
   }
 
   // ---- Rounds ----
@@ -351,7 +361,7 @@ export class Room {
   stopTimers() { for (const t of this.timers) clearTimeout(t); this.timers.clear(); }
   start(id) {
     if (!this.pool().length) return this.send(id, { t: 'error', v: this.game === 'quiz' ? (this.s.qCustom === 'only' ? 'Add some questions of your own first, or turn off “Only mine”.' : 'No questions match these settings. Pick another category or difficulty.') : 'Add some words of your own first, or turn off “Only mine”.' });
-    this.round = 0; this.cur = null; this.beat = null; this.takes = []; this.next = null;
+    this.round = 0; this.cur = null; this.beat = null; this.takes = []; this.next = null; this.wordNext = null; this.lately = [];
     clearTimeout(this.warming);
     // Song links go stale after a while in the lobby.
     if (Date.now() - (this.warmed ?? 0) > 300000) this.empties();
@@ -380,7 +390,7 @@ export class Room {
     const next = ring.find((id) => this.players.get(id).online) ?? ring[0];
     if (!next || this.over()) return this.finish();
     this.stopTimers();
-    this.round++; this.cur = this.pick(); this.turn = next; this.typed = '';
+    this.round++; this.cur = this.word(); this.turn = next; this.typed = '';
     for (const p of this.players.values()) Object.assign(p, this.blank());
     this.phase = 'bomb'; this.len = Math.max(ms, this.s.bFuse * 1000); this.began = Date.now(); this.until = this.began + ms;
     this.fuse = this.after(ms, () => this.boom());
@@ -452,7 +462,6 @@ export class Room {
   }
   rhymes() {
     const n = this.s.rLines, bank = shuffle(this.pool().map((g) => [...g])), scheme = this.s.rScheme, out = [];
-    if (this.s.rWords === 'random') return bank.slice(0, n).map((g) => g[Math.floor(Math.random() * g.length)]);
     while (out.length < n) {
       // Each letter in the scheme gets a sound of its own.
       const mine = {};
@@ -464,15 +473,23 @@ export class Room {
     }
     return out.slice(0, n);
   }
+  // Players don't get each other's words, as long as there are enough rhymes to go round.
+  wordsFor() {
+    if (this.s.rWords !== 'random') return this.shared;
+    let best = null, least = Infinity;
+    for (let i = 0; i < 40 && least; i++) { const w = this.rhymes(), same = w.filter((x) => this.taken.has(x)).length; if (same < least) { best = w; least = same; } }
+    for (const w of best) this.taken.add(w);
+    return best;
+  }
   record() {
     this.round++; this.takes = []; this.ballots = new Map();
     // Recordings are labelled with the round they belong to, across games too, so an old one can never play in a new round.
     this.lap = `${Date.now().toString(36)}-${this.round}`;
     const s = this.s, bank = BEATS.filter((b) => b.id !== this.beat?.id), b = BEATS.find((x) => x.id === s.rBeat) ?? bank[Math.floor(Math.random() * bank.length)];
     this.beat = { id: b.id, bpm: b.bpm, lines: s.rLines };
-    // Everyone raps to the same words, so it comes down to who used them best.
-    this.shared = this.rhymes();
-    for (const p of this.players.values()) Object.assign(p, this.blank(), { words: this.shared, votes: 0, out: false });
+    // The same words for everyone, or a different set for each player. The rhyme scheme is the same either way.
+    this.shared = this.rhymes(); this.taken = new Set();
+    for (const p of this.players.values()) Object.assign(p, this.blank(), { words: this.wordsFor(), votes: 0, out: false });
     const limit = +s.rTime * 1000;
     this.stopTimers(); this.phase = 'record'; this.hurried = false; this.len = limit; this.until = Date.now() + limit;
     if (limit) this.after(limit, () => this.hurry());
@@ -552,7 +569,7 @@ export class Room {
   }
   rapView(id, me) {
     const at = this.phase, stars = this.stars?.() && this.takes?.length;
-    const v = { beat: this.beat, of: this.s.rRounds, scheme: this.s.rWords === 'random' ? 'NONE' : this.s.rScheme, first: this.s.rPlace === 'first', lap: this.lap, bar: barMs(this.beat) };
+    const v = { beat: this.beat, of: this.s.rRounds, scheme: this.s.rScheme, own: this.s.rWords === 'random', first: this.s.rPlace === 'first', lap: this.lap, bar: barMs(this.beat) };
     if (at === 'record') Object.assign(v, { words: me?.words ?? this.shared, limit: +this.s.rTime, hurried: this.hurried });
     if (at === 'listen') Object.assign(v, { now: this.now, plays: this.plays, heard: this.heard, lead: this.lead });
     if (['listen', 'vote', 'verdict'].includes(at)) {
@@ -568,12 +585,12 @@ export class Room {
   ask(waited = 0) {
     if (this.game === 'quiz') {
       this.fill();
-      const q = this.queue, at = q.findIndex((x) => this.settled(x)), any = q.findIndex((x) => !x.loading && !x.bad);
-      if (at < 0 && (any < 0 ? waited < 9000 : waited < 2500)) return void this.after(100, () => this.ask(waited + 100));
+      const q = this.queue, fresh = q.findIndex((x) => this.settled(x) && x.cat !== this.cur?.cat), at = q[0] && this.settled(q[0]) ? 0 : fresh >= 0 ? fresh : q.findIndex((x) => this.settled(x)), any = q.findIndex((x) => !x.loading && !x.bad);
+      if (at < 0 && (any < 0 ? waited < 9000 : waited < 3500)) return void this.after(100, () => this.ask(waited + 100));
       this.next = q.splice(Math.max(0, at >= 0 ? at : any), 1)[0];
     }
     this.round++;
-    this.cur = this.game === 'quiz' ? this.next : this.pick();
+    this.cur = this.game === 'quiz' ? this.next : this.word();
     this.next = null; if (this.game === 'quiz') this.fill();
     for (const p of this.players.values()) Object.assign(p, this.blank());
     const bee = this.game === 'bee';
@@ -622,6 +639,8 @@ export class Room {
       }
     });
   }
+  // Points count the moment they're scored.
+  earn(p, n) { p.gain += n; p.score = Math.max(0, p.score + n); }
   guess(p, v) {
     if (this.phase !== 'ask' || p.done || p.out || !v) return;
     const s = this.s, now = Date.now();
@@ -631,13 +650,12 @@ export class Room {
       const r = judge(v, this.cur.a, s.qTypos, this.cur.cat), cap = +s.qGuesses;
       if (r === 'yes') {
         p.streak++; p.right++; p.best = Math.max(p.best, p.streak);
-        p.gain += s.qScoring === 'flat' ? 10 : s.qScoring === 'timed' ? Math.max(1, Math.ceil(left * 10)) : Math.max(1, 10 - this.rank);
-        if (this.rank === 0) p.gain += s.qFirst;
-        if (s.qStreak) p.gain += Math.min(5, p.streak - 1);
+        this.earn(p, (s.qScoring === 'flat' ? 10 : s.qScoring === 'timed' ? Math.max(1, Math.ceil(left * 10)) : Math.max(1, 10 - this.rank))
+          + (this.rank === 0 ? s.qFirst : 0) + (s.qStreak ? Math.min(5, p.streak - 1) : 0));
         this.rank++; Object.assign(p, { done: true, ok: true, ms: used, said: v });
       } else {
         p.guesses.push(v); p.guesses = p.guesses.slice(-8);
-        p.gain -= s.qPenalty;
+        if (s.qPenalty) this.earn(p, -s.qPenalty);
         if (cap && p.tries >= cap) p.done = true;
       }
       this.send(p.id, { t: 'mark', r, left: cap ? cap - p.tries : null });
@@ -645,7 +663,7 @@ export class Room {
       const ok = this.cur.a.some((a) => spell(a) === spell(v)), cap = +s.bTries;
       if (ok) {
         p.streak++; p.right++; p.best = Math.max(p.best, p.streak);
-        p.gain = 10 + (s.bSpeed ? Math.round(left * 5) : 0);
+        this.earn(p, 10 + (s.bSpeed ? Math.round(left * 5) : 0));
         Object.assign(p, { done: true, ok: true, ms: used });
       } else { p.guesses.push(v); p.guesses = p.guesses.slice(-8); if (cap && p.tries >= cap) p.done = true; }
       this.send(p.id, { t: 'mark', r: ok ? 'yes' : 'no', left: cap ? cap - p.tries : null });
@@ -676,7 +694,6 @@ export class Room {
     const playing = [...this.players.values()].filter((p) => !p.out);
     for (const p of playing) {
       if (!p.ok) p.streak = 0;
-      p.score = Math.max(0, p.score + p.gain);
       if (lives) { p.lostLife = !p.ok; if (!p.ok) p.lives--; }
     }
     if (lives) {
@@ -731,7 +748,7 @@ export class Room {
       players: this.order().map((p) => {
         const open = p.id === id || !asking || (!bee && this.s.qShow === 'live');
         const guesses = open && !(!bee && this.s.qShow === 'never' && p.id !== id) ? p.guesses.slice(-1) : [];
-        return { id: p.id, name: p.name, color: p.color, ring: p.ring ?? null, bot: p.bot, online: p.online, score: p.score, lives: p.lives, out: p.out, done: p.done, ok: p.ok && (!asking || !bee || p.id === id), ms: p.ms, gain: shown ? p.gain : 0, streak: p.streak, right: p.right, best: p.best, guess: guesses[0] ?? null, said: asking && p.id !== id ? null : p.said };
+        return { id: p.id, name: p.name, color: p.color, ring: p.ring ?? null, bot: p.bot, online: p.online, score: p.score, lives: p.lives, out: p.out, done: p.done, ok: p.ok, ms: p.ms, gain: shown || asking || this.phase === 'verdict' ? p.gain : 0, streak: p.streak, right: p.right, best: p.best, guess: guesses[0] ?? null, said: asking && p.id !== id ? null : p.said };
       }),
     };
     if (c && (asking || shown)) {

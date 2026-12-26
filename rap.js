@@ -67,7 +67,10 @@ export function rhymeGame({ h, $, send, toast, state, secs, sound, volume, music
   // Beats follow the music slider, voices the sounds slider.
   let gains = [];
   const loud = { beat: () => music(), voice: () => volume() };
-  function wire(node, amount, kind = 'beat') { const g = sound().createGain(); g.gain.value = amount * loud[kind](); node.connect(g).connect(sound().destination); gains.push({ g, amount, kind }); return g; }
+  function wire(node, amount, kind = 'beat', from) { const g = sound().createGain(), full = amount * loud[kind](), t = from ?? sound().currentTime; g.gain.value = full;
+    // Beats come in a little quiet and grow to full loudness.
+    if (kind === 'beat' && full) { g.gain.setValueAtTime(full * 0.3, 0); g.gain.setValueAtTime(full * 0.3, t); g.gain.linearRampToValueAtTime(full, t + 3); }
+    node.connect(g).connect(sound().destination); gains.push({ g, amount, kind }); return g; }
   function source({ buf, skip }, id) { const s = sound().createBufferSource(); s.buffer = buf; s.loop = true; s.loopStart = skip; s.loopEnd = skip + LOOP * 240 / info(id).bpm; s.skip = skip; return s; }
   function stopAll() { gains = []; clock = null; trying = null; const p = playing; playing = null; for (const s of p?.nodes ?? []) { try { s.onended = null; s.stop(); } catch { /* finished */ } } }
   async function tryBeat(id) {
@@ -109,7 +112,7 @@ export function rhymeGame({ h, $, send, toast, state, secs, sound, volume, music
     const ac = sound(), v = voice && ac.createBufferSource(), buf = voice && ac.createBuffer(1, voice.length, RATE); if (voice) { buf.copyToChannel(voice, 0); v.buffer = buf; }
     if (wait >= 0 && wait < PRE + 0.05) wait = PRE + 0.05;
     const late = Math.max(0, -wait), t = ac.currentTime + Math.max(0, wait);
-    wire(s, voice ? 0.55 : 0.7); mine.nodes.push(s); if (voice) { wire(v, 1, 'voice'); mine.nodes.push(v); }
+    wire(s, voice ? 0.55 : 0.7, 'beat', t); mine.nodes.push(s); if (voice) { wire(v, 1, 'voice'); mine.nodes.push(v); }
     if (voice && PRE + late < buf.duration) { if (late) v.start(t, PRE + late); else v.start(t - PRE); }
     s.start(t, s.skip + late % (LOOP * B)); s.stop(t + Math.max(0.1, n * B + 0.4 - late));
     clock = { at: t - late, bar: B, lines: n };
@@ -139,7 +142,7 @@ export function rhymeGame({ h, $, send, toast, state, secs, sound, volume, music
     if (!alive()) return unplug(run);
     m.src.connect(run.tap);
     // One bar counts in: the last bar of the loop, with clicks on top. Then line one.
-    const s = source(beat, id), start = ac.currentTime + 0.35; wire(s, 0.65); mine.nodes.push(s);
+    const s = source(beat, id), start = ac.currentTime + 0.35; wire(s, 0.65, 'beat', start); mine.nodes.push(s);
     s.start(start, s.skip + (LOOP - 1) * B); run.at = start + B; clock = { at: run.at, bar: B, lines: n }; s.stop(run.at + B * n + 0.5);
     for (let k = 0; k < 4; k++) { const c = start + k * B / 4, o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = k ? 900 : 1350; g.gain.setValueAtTime(0.12 * volume(), c); g.gain.exponentialRampToValueAtTime(0.001, c + 0.06); o.connect(g).connect(ac.destination); o.start(c); o.stop(c + 0.07); mine.nodes.push(o); }
     run.timer = setTimeout(() => endRecording(run), (run.at + B * n + 0.6 - ac.currentTime) * 1000);
@@ -226,7 +229,7 @@ export function rhymeGame({ h, $, send, toast, state, secs, sound, volume, music
         : take.state === 'ready' ? [b(hearing ? 'Stop' : 'Listen back', 'big', listen, 'recplay'), b('Record again', 'big quiet', record, 'recgo'), b('I’m done', 'big hot', deliver, 'recdone')]
         : [b(hearing ? 'Stop' : 'Hear the beat', 'big quiet', listen, 'recplay'), b('Record', 'big hot', record, 'recgo'), b('Sit this one out', 'quiet', deliver, 'recskip')]).filter(Boolean));
     }
-    const rule = r.first ? 'Start each line with the word in the first block.' : 'End each line on the word in the last block.';
+    const mineOnly = r.own ? ' These words are only yours.' : '', rule = r.first ? 'Start each line with the word in the first block.' : 'End each line on the word in the last block.';
     // Once you're done, the words make way for a big, clear list of who is still at it.
     const waiting = r.hurried || p.done, wb = $('waitbox'); wb.hidden = !waiting; document.querySelector('.rapping')?.classList.toggle('waiting', waiting);
     if (waiting) {
@@ -240,7 +243,7 @@ export function rhymeGame({ h, $, send, toast, state, secs, sound, volume, music
           h('p', {}, 'Next: everyone listens to the raps together, one by one.'));
       }
     }
-    $('recnote').textContent = waiting ? '' : take.state === 'rec' ? (take.at ? 'Recording. ' + rule : 'Starting your microphone…') : take.state === 'busy' ? 'One moment…' : take.state === 'ready' ? 'Happy with it? You can record as many times as you like.' : 'Take your time. ' + rule;
+    $('recnote').textContent = waiting ? '' : take.state === 'rec' ? (take.at ? 'Recording. ' + rule : 'Starting your microphone…') : take.state === 'busy' ? 'One moment…' : take.state === 'ready' ? 'Happy with it? You can record as many times as you like.' : 'Take your time. ' + rule + mineOnly;
     const move = isHost() && !r.hurried && p.done && others > 0;
     $('recwait').replaceChildren(...(move ? [mover('Start without them')] : []));
     document.querySelector('.rapping')?.classList.toggle('live', take?.state === 'rec' && !!take.at);
@@ -318,7 +321,7 @@ export function rhymeGame({ h, $, send, toast, state, secs, sound, volume, music
     voice(m) { if (m.lap !== state()?.rap?.lap) return; if (m.lap !== lapSeen) { lapSeen = m.lap; voices = new Map(); } voices.set(m.n, unpack(m.v)); const s = state(); if (s?.phase === 'listen' && s.rap.takes[s.rap.now].n === m.n && !playing) playNow(voices.get(m.n)); },
     update() { const p = state().phase; if (p === 'record') paintRecord(); else if (p === 'listen') updateListen(); else if (p === 'vote') updateVote(); },
     preload: (id) => { if (id !== 'any') load(id).catch(() => {}); },
-    volume() { for (const x of gains) x.g.gain.value = x.amount * loud[x.kind](); },
+    volume() { for (const x of gains) { x.g.gain.cancelScheduledValues(0); x.g.gain.value = x.amount * loud[x.kind](); } },
     note(p) {
       const s = state();
       if (s.phase === 'record') return p.done ? [p.ok ? '✓ Ready' : 'Sitting out', p.ok ? 'good' : ''] : ['Recording…', ''];

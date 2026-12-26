@@ -150,7 +150,7 @@ export class PeerSocket {
     const lines = this.lines = new Map();
     this.door = peer; this.me = await idFor(code, m.token);
     const extra = []; mine(extra).catch(() => {});
-    const room = this.room = new Room({ code, game: m.game, photo, extra, onEmpty: () => {}, send: (id, x) => {
+    const room = this.room = new Room({ code, game: m.game, photo, direct: true, extra, onEmpty: () => {}, send: (id, x) => {
       const raw = JSON.stringify(x);
       if (id === this.me) return queueMicrotask(() => { if (this.room === room) { this.onmessage?.({ data: raw }); this.list(); } });
       const l = lines.get(id); if (l?.open) { l.send(raw); if (x.t === 'kicked') { lines.delete(id); setTimeout(() => l.close(), 500); } }

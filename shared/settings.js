@@ -15,7 +15,7 @@ export const PICTURE_SHARE = 0.75;
 // Music is mostly songs.
 export const MUSIC_PICTURES = 0.1;
 // The same for other kinds of question, found by a few words in the question itself.
-export const RARE = { quote: 0.07, 'music from': 0.1, console: 0.03, 'breed of dog': 0.02 };
+export const RARE = { quote: 0.07, 'music from': 0.22, 'theme from': 0.12, console: 0.03, 'breed of dog': 0.02 };
 
 export const SETTINGS = [
   // ---- Quiz ----
@@ -25,7 +25,7 @@ export const SETTINGS = [
   { key: 'qEnd', game: 'quiz', basic: true, group: 'Winning', type: 'select', label: 'Play until', options: { score: 'Someone hits a score', rounds: 'Questions run out' }, def: 'score' },
   { key: 'qTarget', game: 'quiz', basic: true, group: 'Winning', type: 'range', label: 'Score to win', min: 20, max: 500, step: 10, def: 100, when: (s) => s.qEnd === 'score' },
   { key: 'qRounds', game: 'quiz', basic: true, group: 'Winning', type: 'range', label: 'Number of questions', min: 3, max: 100, step: 1, def: 20, when: (s) => s.qEnd === 'rounds' },
-  { key: 'qScoring', game: 'quiz', group: 'Winning', type: 'select', label: 'Points', options: { rank: 'Fastest gets most', timed: 'More time left, more points', flat: 'Always 10' }, def: 'rank' },
+  { key: 'qScoring', game: 'quiz', group: 'Winning', type: 'select', label: 'Points', options: { rank: 'Fastest gets most', timed: 'More time left, more points', flat: 'Always 10' }, def: 'flat' },
   { key: 'qFirst', game: 'quiz', group: 'Winning', type: 'range', label: 'Bonus for first correct', min: 0, max: 10, step: 1, def: 0 },
   { key: 'qPenalty', game: 'quiz', group: 'Winning', type: 'range', label: 'Points lost per wrong guess', min: 0, max: 5, step: 1, def: 0 },
   { key: 'qStreak', game: 'quiz', group: 'Winning', type: 'toggle', label: 'Streak bonus', help: 'Up to 5 extra points for answers in a row', def: false },
@@ -42,7 +42,7 @@ export const SETTINGS = [
   { key: 'bCustom', game: 'bee', group: 'Words', type: 'select', label: 'Your own words', options: { off: 'Off', mix: 'Mixed in', only: 'Only mine' }, def: 'off' },
   { key: 'bRounds', game: 'bee', basic: true, group: 'Winning', type: 'range', label: 'Words', min: 3, max: 60, step: 1, def: 15, when: (s) => s.bMode === 'points' },
   { key: 'bLives', game: 'bee', basic: true, group: 'Winning', type: 'range', label: 'Lives', min: 1, max: 10, step: 1, def: 3, when: (s) => s.bMode !== 'points' },
-  { key: 'bSpeed', game: 'bee', group: 'Winning', type: 'toggle', label: 'Speed points', help: 'Faster spellers get up to 5 extra points', def: true, when: (s) => s.bMode === 'points' },
+  { key: 'bSpeed', game: 'bee', group: 'Winning', type: 'toggle', label: 'Speed points', help: 'Faster spellers get up to 5 extra points', def: false, when: (s) => s.bMode === 'points' },
   { key: 'bTime', game: 'bee', basic: true, group: 'Spelling', type: 'range', label: 'Time per word', min: 4, max: 60, step: 1, unit: 's', def: 15, when: (s) => s.bMode !== 'bomb' },
   { key: 'bFuse', game: 'bee', basic: true, group: 'Spelling', type: 'range', label: 'Bomb timer', help: 'What the bomb starts with. It keeps running as it’s passed on', min: 8, max: 60, step: 1, unit: 's', def: 20, when: (s) => s.bMode === 'bomb' },
   { key: 'bGain', game: 'bee', basic: true, group: 'Spelling', type: 'range', label: 'Time added per correct word', help: 'So nobody can stall and pass on a bomb that’s about to blow', min: 0, max: 20, step: 1, unit: 's', def: 5, when: (s) => s.bMode === 'bomb' },
@@ -58,9 +58,9 @@ export const SETTINGS = [
 
   // ---- Rhyme game ----
   { key: 'rBeat', game: 'rap', group: 'Beat', type: 'select', look: 'beats', basic: true, label: 'Beat', options: { any: 'Random beat each round', ...Object.fromEntries(BEATS.map((b) => [b.id, b.name])) }, def: 'any' },
-  { key: 'rWords', game: 'rap', group: 'Rhymes', type: 'select', basic: true, label: 'Words', help: 'Random words don’t rhyme with each other', options: { rhyme: 'Rhyming', random: 'Random' }, def: 'rhyme' },
+  { key: 'rWords', game: 'rap', group: 'Rhymes', type: 'select', basic: true, label: 'Words', help: 'Random gives every player different words', options: { rhyme: 'Same for everyone', random: 'Random for each player' }, def: 'rhyme' },
   { key: 'rPlace', game: 'rap', group: 'Rhymes', type: 'select', basic: true, label: 'Your word goes', options: { last: 'Last in the line', first: 'First in the line' }, def: 'last' },
-  { key: 'rScheme', game: 'rap', group: 'Rhymes', type: 'select', look: 'scheme', basic: true, label: 'Rhyme scheme', options: Object.fromEntries(Object.entries(SCHEMES).filter(([k]) => k !== 'NONE').map(([k, v]) => [k, v.name])), def: 'AABB', when: (s) => s.rWords !== 'random' },
+  { key: 'rScheme', game: 'rap', group: 'Rhymes', type: 'select', look: 'scheme', basic: true, label: 'Rhyme scheme', options: Object.fromEntries(Object.entries(SCHEMES).filter(([k]) => k !== 'NONE').map(([k, v]) => [k, v.name])), def: 'AABB' },
   { key: 'rDiff', game: 'rap', group: 'Rhymes', type: 'multi', basic: true, label: 'Word difficulty', options: { easy: 'Easy', medium: 'Medium', hard: 'Hard' }, def: ['easy', 'medium'] },
   { key: 'rLines', game: 'rap', group: 'Length', type: 'range', basic: true, label: 'Lines per rap', min: 4, max: 16, step: 4, def: 8 },
   { key: 'rRounds', game: 'rap', group: 'Length', type: 'range', basic: true, label: 'Rounds', min: 1, max: 10, step: 1, def: 2 },

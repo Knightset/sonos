@@ -47,7 +47,7 @@ $('volume').addEventListener('change', () => beep([659]));
 // Songs and beats have a slider of their own.
 const music = () => $('music').value / 100;
 $('music').value = store.get('music', store.get('volume', 80));
-$('music').addEventListener('input', () => { store.set('music', +$('music').value); song.volume = music() * 0.8; rap.volume(); });
+$('music').addEventListener('input', () => { store.set('music', +$('music').value); songVolume(); rap.volume(); });
 let typing = store.get('typing', true);
 const typingLabel = () => { $('typing').setAttribute('aria-pressed', String(typing)); $('typing').title = `Typing sound is ${typing ? 'on' : 'off'}`; };
 $('typing').onclick = () => { typing = !typing; store.set('typing', typing); typingLabel(); if (typing) keySound(4); };
@@ -88,15 +88,22 @@ const song = new Audio();
 // Everyone can pause the song for themselves. The question's clock keeps going.
 const paintSong = () => { const on = !song.paused && !song.ended; document.querySelector('.song')?.classList.toggle('on', on); const b = $('songplay'); if (b) { b.textContent = on ? 'Pause music' : 'Play music'; b.classList.toggle('hot', !on); } };
 song.onplay = song.onpause = song.onended = paintSong;
-function toggleSong(src) { if (song.paused || song.ended) { if (!song.src.startsWith('http')) return playSong(src, true); song.volume = music() * 0.8; song.play().catch(() => playSong(src, true)); } else song.pause(); }
+// A song starts quiet and grows to the chosen loudness over a few seconds.
+let swell = 1, swelling;
+const songVolume = () => { song.volume = Math.min(1, music() * 0.8 * swell); };
+function fadeIn() {
+  clearInterval(swelling); swell = 0.12; songVolume(); const from = performance.now();
+  swelling = setInterval(() => { const k = Math.min(1, (performance.now() - from) / 4500); swell = 0.12 + 0.88 * k * k; songVolume(); if (k === 1) clearInterval(swelling); }, 60);
+}
+function toggleSong(src) { if (song.paused || song.ended) { if (!song.src.startsWith('http')) return playSong(src, true); fadeIn(); song.play().catch(() => playSong(src, true)); } else song.pause(); }
 function playSong(src, again) {
   const url = new URL(src, location.href).href;
   if (song.src !== url) song.src = url;
   else if (!again) return;
-  song.currentTime = 0; song.volume = music() * 0.8;
+  song.currentTime = 0; fadeIn();
   song.play().catch((e) => { if (e.name === 'NotAllowedError') toast('Your browser blocked the sound. Press Play music to hear the song.'); });
 }
-function stopSong() { if (!song.paused) song.pause(); song.removeAttribute('src'); }
+function stopSong() { clearInterval(swelling); if (!song.paused) song.pause(); song.removeAttribute('src'); }
 async function sayWord(media) {
   const no = ++playNo, rate = st.s.bVoice / 100;
   const btn = document.querySelector('.say');
@@ -223,7 +230,7 @@ function squeeze(movie, paint) {
 // ---------- Rhyme game ----------
 const sound = () => { ac ??= new AudioContext(); if (ac.state !== 'running') ac.resume(); return ac; };
 const rap = rhymeGame({ h, $, toast, face, store, volume, music, sound, send: (m) => send(m), state: () => st, secs: () => secs() });
-const fun = funStuff({ h, $, toast, send: (m) => send(m), state: () => st });
+const fun = funStuff({ h, $, toast, store, send: (m) => send(m), state: () => st });
 const bomb = spellingBomb({ h, $, face, volume, sound, keySound, beep, sayWord, send: (m) => send(m), state: () => st, secs: () => secs() });
 const knockout = () => st.game === 'bee' && st.s.bMode !== 'points';
 const NAMES = { quiz: 'Quiz', bee: 'Spelling Bee', rap: 'Rhyme Game' };
@@ -272,12 +279,13 @@ function soon(list) {
     const at = a.indexOf(':'), kind = a.slice(0, at), v = a.slice(at + 1), r = { done: false }; ready.set(a, r);
     const got = () => { r.done = true; send({ t: 'got', v: a }); };
     if (kind === 'map') pack('maps').then(got, got);
+    else if (kind === 'voice') pack('voice-' + v).then(got, got);
     else if (kind === 'clip') { r.audio = new Audio(); r.audio.preload = 'auto'; r.audio.src = v; r.done = true; } else {
       const i = r.img = new Image(); i.fetchPriority = 'high'; i.src = kind === 'flag' ? flagUrl(v) : v;
       i.decode().then(got, () => { if (i.complete && i.naturalWidth) got(); else { ready.delete(a); send({ t: 'got', v: a }); } });
     }
   }
-  while (ready.size > 24) ready.delete(ready.keys().next().value);
+  while (ready.size > 32) ready.delete(ready.keys().next().value);
 }
 function receive(m) {
   if (m.t === 'state') {
@@ -362,6 +370,8 @@ function render() {
     $('stage').replaceChildren(...{ lobby: drawLobby, countdown: drawCountdown, ask: drawAsk, wait: drawAsk, reveal: drawReveal, over: drawOver, bomb: bomb.draw, boom: bomb.draw, ...rap.draw }[st.phase]());
     if (st.phase === 'lobby') updateLobby();
     if (st.phase === 'ask' || st.phase === 'wait') { updateAsk(); if (!me()?.out) $('answer')?.focus({ preventScroll: true }); }
+    // Reactions are at hand in every game, from the first question to the last.
+    if (!st.local && !['lobby'].includes(st.phase)) $('stage').append(fun.bar());
     scrollStage();
   } else if (st.phase === 'lobby') updateLobby();
   else if (st.phase === 'ask' || st.phase === 'wait') updateAsk();
@@ -424,7 +434,7 @@ function renderPlayers() {
     return h('li', { class: `pl${p.id === st.me ? ' me' : ''}${p.online ? '' : ' off'}${live && p.out ? ' out' : ''}${live && p.ok && st.game !== 'rap' ? ' ok' : ''}`, 'data-id': p.id },
       p.id === st.me ? h('button', { type: 'button', class: 'mine', title: 'Change your picture or border', 'aria-label': 'Change your picture or border', onclick: faceEditor }, kept(p)) : kept(p),
       h('div', { style: 'display:grid' }, h('span', { class: 'nm' }, h('b', { title: p.name }, p.name), p.id === st.me && fun.button, fun.badge(p.id)), note && h('small', { class: cls }, note)),
-      live && h('span', { class: 'pts' }, knock ? `${p.lives} ${p.lives === 1 ? 'life' : 'lives'}` : String(p.score)),
+      live && h('span', { class: 'pts' + (!knock && p.gain > 0 ? ' up' : '') }, knock ? `${p.lives} ${p.lives === 1 ? 'life' : 'lives'}` : String(p.score)),
       isHost() && p.id !== st.me && !p.bot && h('span', { class: 'tools' },
         h('button', { onclick: () => send({ t: 'host', id: p.id }) }, 'Make host'), h('button', { onclick: () => send({ t: 'kick', id: p.id }) }, 'Remove')));
   }));
@@ -555,7 +565,7 @@ async function shrink(file) {
 // ---------- Playing ----------
 const secs = () => Math.max(0, (deadline - performance.now()) / 1000);
 function drawCountdown() {
-  if (st.game === 'bee') st.s.bDiff.forEach((d) => pack('voice-' + d).catch(() => {}));
+  if (st.game === 'bee') { /* recordings are fetched one word ahead */ }
   else { if (st.s.qCats.includes('outlines')) pack('maps').catch(() => {}); }
   beep([440]);
   return [h('div', { class: 'play' }, h('div', { class: 'show' }, h('h2', {}, 'Get ready'), h('div', { class: 'big3 secs' }, '3')))];
@@ -580,15 +590,24 @@ function media(q) {
       h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', id: 'songplay', onclick: () => { toggleSong(m.clip); back(); } }, 'Pause music'), h('button', { class: 'btn quiet', type: 'button', onclick: () => { playSong(m.clip, true); back(); } }, 'From the start')));
   }
   if (m.pic) {
-    const i = h('img', { class: 'pic', alt: 'Picture for this question' });
-    i.onerror = () => { if (i.dataset.again) return slow(i); i.dataset.again = 1; setTimeout(() => { i.src = m.pic + '?2'; }, 600); };
-    // Fill the space there is, without stretching small pictures too far.
-    const fit = i.onload = () => { const w = i.naturalWidth, r = w / i.naturalHeight; (i.closest('.picbox') ?? i).style.width = `min(100%, ${Math.round(Math.max(w * 1.8, 420))}px, calc(var(--pich) * ${r.toFixed(3)}))`; };
-    if (m.crop) i.style.clipPath = m.crop === 'top' ? 'inset(12% 0 0 0)' : 'inset(0 0 14% 0)';
-    i.fetchPriority = 'high'; i.decoding = 'sync'; i.src = m.pic; if (i.complete && i.naturalWidth) queueMicrotask(fit);
-    // Some pictures have their own name in them. It stays blurred until the answer is out.
-    if (m.hide && st.phase !== 'reveal') return h('div', { class: 'picbox' }, i, ...m.hide.map(([l, t, w, e]) => h('span', { style: `left:${l}%;top:${t}%;width:${w}%;height:${e}%` })));
-    return i;
+    // The very element that was loaded ahead of time is put on the page, so there is nothing left to wait for.
+    const old = ready.get('pic:' + m.pic)?.img, i = old ?? new Image(), frame = h('div', { class: 'picbox' });
+    i.className = 'pic'; i.alt = 'Picture for this question'; i.decoding = 'sync'; i.fetchPriority = 'high';
+    const [t, r, b, l] = Array.isArray(m.crop) ? m.crop : [0, 0, 0, 0], kw = 1 - (l + r) / 100, kh = 1 - (t + b) / 100;
+    // Only the picture itself shows: borders around it are cut off, and the frame takes its exact shape.
+    const fit = () => {
+      const w = i.naturalWidth * kw, ratio = w / (i.naturalHeight * kh); if (!w) return;
+      frame.style.width = `min(100%, ${Math.round(Math.max(w * 1.8, 420))}px, calc(var(--pich) * ${ratio.toFixed(4)}))`; frame.style.aspectRatio = ratio.toFixed(4);
+      // Letters stay unreadable at any size: the taller the covered strip, the stronger the blur.
+      const tall = Math.min(innerHeight * 0.68, Math.min(frame.parentElement?.clientWidth || innerWidth, w * 1.8) / ratio) / kh;
+      inner.querySelectorAll('span').forEach((e) => e.style.setProperty('--fog', Math.round(Math.max(14, tall * parseFloat(e.style.height) / 100 * 0.45)) + 'px'));
+    };
+    const inner = h('div', { class: 'picin', style: `left:${-l / kw}%;top:${-t / kh}%;width:${100 / kw}%;height:${100 / kh}%` }, i);
+    i.onload = fit; i.onerror = () => { if (i.dataset.again) return slow(frame); i.dataset.again = 1; setTimeout(() => { i.src = m.pic + (m.pic.includes('?') ? '&' : '?') + 'again'; }, 600); };
+    if (!old) i.src = m.pic; else if (i.complete && !i.naturalWidth) { i.src = ''; i.src = m.pic; }
+    // Some pictures have their own name in them. It stays covered until the answer is out.
+    if (m.hide && st.phase !== 'reveal') inner.append(...m.hide.map(([x, y, w, e, paint]) => h('span', { class: paint ? 'solid' : '', style: `left:${x}%;top:${y}%;width:${w}%;height:${e}%` + (paint ? `;background:${paint}` : '') })));
+    frame.append(inner); if (i.complete) queueMicrotask(fit); return frame;
   }
   if (m.flag) {
     // Drawings, not photos, so every flag is equally sharp at any size.
@@ -691,10 +710,15 @@ let lastTick = 0;
 })();
 
 // ---------- Chat ----------
+function chatGif(v, sized) {
+  const e = fun.show(v); e.classList.add('chatgif'); if (e.tagName === 'VIDEO') e.muted = true; e.removeAttribute('loading');
+  e.addEventListener(e.tagName === 'VIDEO' ? 'loadedmetadata' : 'load', sized, { once: true }); e.addEventListener('error', () => e.replaceWith('(GIF did not load)'), { once: true });
+  return e;
+}
 function chatLine(m) {
   const log = $('log'), end = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   const down = () => { log.scrollTop = log.scrollHeight; };
-  log.append(m.gif ? h('p', {}, h('b', {}, m.name + ': '), h('img', { class: 'chatgif', src: m.gif, alt: 'GIF', onload: () => { if (end) down(); }, onerror: (e) => e.target.replaceWith('(GIF did not load)') })) : m.id ? h('p', {}, h('b', {}, m.name + ': '), m.v) : h('p', { class: 'sys' }, m.v));
+  log.append(m.gif ? h('p', {}, h('b', {}, m.name + ': '), chatGif(m.gif, () => { if (end) down(); })) : m.id ? h('p', {}, h('b', {}, m.name + ': '), m.v) : h('p', { class: 'sys' }, m.v));
   while (log.childElementCount > 150) log.firstChild.remove();
   if (end) log.scrollTop = log.scrollHeight;
 }
