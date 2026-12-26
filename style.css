@@ -245,3 +245,5 @@ header{position:sticky;top:0;z-index:7;box-shadow:0 2px 0 var(--rule)}#chat{top:
 .zzz i:nth-child(2){animation-delay:1s;font-size:16px}.zzz i:nth-child(3){animation-delay:2s;font-size:19px}
 @keyframes zzz{0%{opacity:0;transform:translate(-50%,0) scale(.6) rotate(-8deg)}15%{opacity:1}70%{opacity:.9}100%{opacity:0;transform:translate(calc(-50% + 16px*var(--way,1)),-40px) scale(1.15) rotate(12deg)}}
 @media(prefers-reduced-motion:reduce){.zzz i{animation:none;opacity:.9}.zzz i:nth-child(1){transform:translate(-50%,-6px)}.zzz i:nth-child(2){transform:translate(calc(-50% + 8px*var(--way,1)),-19px)}.zzz i:nth-child(3){transform:translate(calc(-50% + 18px*var(--way,1)),-35px)}}
+/* The name in the colors of the Palestinian flag. The black letter gets a thin white edge so it shows on the dark bar. */
+.logo i{font-style:normal;color:#ee2a35}.logo i:nth-child(2){color:#000;-webkit-text-stroke:.07em #fff;paint-order:stroke fill}.logo i:nth-child(3){color:#fff}.logo i:nth-child(4){color:#149954}
