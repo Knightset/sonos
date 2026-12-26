@@ -6,14 +6,14 @@ const PETS = {
   cat: {
     name: 'Cat', speed: 34, coats: [
       { k: '#4a2413', o: '#f6a04d', d: '#d9752b', w: '#fff3e0', p: '#ff9aa8' }, { k: '#17171f', o: '#4b4b5c', d: '#33333f', w: '#d9d9e6', p: '#ff9aa8' }, { k: '#43434f', o: '#f7f5f2', d: '#cfccd6', w: '#ffffff', p: '#ffa8b5' },
-      { k: '#39424f', o: '#9fb0c4', d: '#7489a3', w: '#eef3f8', p: '#ffa8b5' }, { k: '#4b3322', o: '#ecd4ac', d: '#8a6243', w: '#fff6e6', p: '#ff9aa8' }, { k: '#5b2150', o: '#ff9ddc', d: '#e667b9', w: '#fff0fa', p: '#ff5d8f' }, { k: '#1d3f6b', o: '#7fc4ff', d: '#4b97e0', w: '#eef8ff', p: '#ff9aa8' }], eyes: [[14, 6], [19, 6]],
+      { k: '#39424f', o: '#9fb0c4', d: '#7489a3', w: '#eef3f8', p: '#ffa8b5' }, { k: '#4b3322', o: '#ecd4ac', d: '#8a6243', w: '#fff6e6', p: '#ff9aa8' }, { k: '#5b2150', o: '#ff9ddc', d: '#e667b9', w: '#fff0fa', p: '#ff5d8f' }, { k: '#1d3f6b', o: '#7fc4ff', d: '#4b97e0', w: '#eef8ff', p: '#ff9aa8' }], eyes: [[14, 5], [18, 5]], head: 10,
     top: [
       '.............kk....kk.',
       '.............kok..kok.',
       '.............kopkkpok.',
       '.............kooddook.',
       '............koooddoook',
-      '............koooooooook'.slice(0, 22),
+      '............kooooooook',
       '............kooooooook',
       '............kooooooook',
     ],
@@ -87,7 +87,7 @@ const PETS = {
   axolotl: {
     name: 'Axolotl', speed: 24, coats: [
       { k: '#7a2d52', o: '#ffb7cf', d: '#f58db4', w: '#ffe3ec', p: '#e8487f' }, { k: '#6a4a10', o: '#ffe08a', d: '#f2bf4b', w: '#fff7dc', p: '#ff8a5c' }, { k: '#1d1d2b', o: '#5b5878', d: '#43405e', w: '#8f8bb0', p: '#a05cff' },
-      { k: '#1c4a63', o: '#9be4f5', d: '#5fbfdc', w: '#e6fbff', p: '#3f86ff' }, { k: '#25543a', o: '#a8ebb8', d: '#6fcb8a', w: '#eafff0', p: '#ff7a9c' }, { k: '#4a2d78', o: '#d0b3ff', d: '#a986ec', w: '#f3eaff', p: '#ff5dc8' }, { k: '#5c5c6b', o: '#ffffff', d: '#dcdce6', w: '#ffffff', p: '#ff6f91' }], eyes: [[12, 7], [17, 7]],
+      { k: '#1c4a63', o: '#9be4f5', d: '#5fbfdc', w: '#e6fbff', p: '#3f86ff' }, { k: '#25543a', o: '#a8ebb8', d: '#6fcb8a', w: '#eafff0', p: '#ff7a9c' }, { k: '#4a2d78', o: '#d0b3ff', d: '#a986ec', w: '#f3eaff', p: '#ff5dc8' }, { k: '#5c5c6b', o: '#ffffff', d: '#dcdce6', w: '#ffffff', p: '#ff6f91' }], eyes: [[12, 6], [17, 6]], round: true,
     top: [
       '......................', '......................',
       '..........pp......pp..',
@@ -136,11 +136,16 @@ export function startPet({ h, $, store }) {
     rows = squat ? rows.slice(0, rows.length - squat) : rows;
     const put = (x, y, w, q, color) => { g.fillStyle = color; g.fillRect(x * px, y * px, w * px, q * px); };
     const top = H - rows.length;
-    rows.forEach((r, y) => { const drop = bob && y < p.top.length ? 1 : 0; for (let x = 0; x < W; x++) { const k = p.colors[r[x]]; if (k) put(x, y + top + drop, 1, 1, k); } });
+    // The cat's whole head nods, mouth included (the lower face shares its rows with the tail, which stays put).
+    // The axolotl has no room under its chin, so only the top of its head and its gills move.
+    const nods = (x, y) => bob && (y < p.top.length || (y < p.head && x > 8)) ? 1 : 0;
+    rows.forEach((r, y) => { for (let x = 0; x < W; x++) { const k = p.colors[r[x]]; if (k) put(x, y + top + nods(x, y), 1, 1, k); } });
     if (pose === 'sleep' && p.sleep) return;
-    const shut = blink || pose === 'sleep', off = top + (bob ? 1 : 0);
+    const shut = blink || pose === 'sleep', off = top + (bob && !p.round ? 1 : 0);
+    // Every pet's eyes start in the middle of a 4 by 4 patch of face with nothing else on it, so a glance of one pixel
+    // in any direction can't reach the mouth or the outline. A round head has no corners to look into.
     for (const [x, y] of p.eyes) {
-      const ex = x + look[0] * dir, ey = y + off + look[1];
+      const ex = x + (p.round && look[1] < 0 ? 0 : look[0] * dir), ey = y + off + (p.round && bob ? Math.max(0, look[1]) : look[1]);
       if (shut) put(x, y + off + 1, 2, 1, p.colors.k); else { put(ex, ey, 2, 2, '#1c1016'); put(ex + (dir < 0 ? 1 : 0), ey, 1, 1, '#fff'); }
     }
   }

@@ -50,6 +50,7 @@ aside{padding:14px}aside h2{font-size:18px;margin-bottom:10px}
 .tabs button[aria-pressed=true]{background:var(--field);border-color:var(--ink)}.tabs button:disabled{cursor:default}
 .chips{display:flex;flex-wrap:wrap;gap:7px;align-items:center}.chips button,.chips label{display:flex;align-items:center;min-height:40px;padding:4px 14px;border:2px solid var(--rule);border-radius:20px;background:none;cursor:pointer;font-weight:700;font-size:15px}
 .chips label:has(:checked){background:var(--field);border-color:var(--ink)}.chips input{position:absolute;opacity:0;width:1px;height:1px}.chips label:has(:focus-visible){outline:3px solid var(--hot)}.chips>span{font-weight:700;margin-inline-end:4px}
+.chips label.nothing{opacity:.38}
 .grp h3{font-size:20px;padding-bottom:8px;border-bottom:2px solid var(--rule)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:14px 26px;padding-top:12px}.wide{grid-column:1/-1}
 .f>span,.f .t{display:flex;justify-content:space-between;gap:8px;font-weight:700;margin-bottom:5px}.f output{font-variant-numeric:tabular-nums}

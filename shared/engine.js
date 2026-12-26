@@ -5,7 +5,7 @@ import { WORDS } from './words.js';
 import { RHYMES, SCHEMES } from './rhymes.js';
 import { BEATS } from './beats.js';
 import { EMOJI } from './emoji.js';
-import { clean, defaults, CLUE_SHARE, PICTURE_SHARE, MUSIC_PICTURES, RARE } from './settings.js';
+import { clean, defaults, CLUE_SHARE, PICTURE_SHARE, MUSIC_PICTURES, RARE, kindOf } from './settings.js';
 
 const QUESTIONS = [...TEXT, ...PHOTOS];
 
@@ -265,13 +265,19 @@ export class Room {
     if (this.game === 'quiz') {
       const mine = this.custom.quiz.map((q, i) => ({ key: 'c' + i, cat: 'custom', diff: 0, q: q.q || 'What is this?', a: q.a, media: q.img ? { img: q.img } : {} }));
       if (s.qCustom === 'only') return mine;
-      const bank = [...QUESTIONS, ...this.extra].flatMap((q, i) => s.qCats.includes(q[0]) && s.qDiff.includes(String(q[1])) ? [{ key: i, cat: q[0], diff: q[1], q: q[2], a: q[3], media: q[4] }] : []);
+      const bank = [...QUESTIONS, ...this.extra].flatMap((q, i) => s.qCats.includes(q[0]) && s.qDiff.includes(String(q[1])) && (s.qKind === 'all' || kindOf(q[4]) === s.qKind) ? [{ key: i, cat: q[0], diff: q[1], q: q[2], a: q[3], media: q[4] }] : []);
       return s.qCustom === 'mix' ? [...bank, ...mine] : bank;
     }
     const mine = this.custom.bee.map((w, i) => ({ key: 'c' + i, cat: 'custom', a: [w.w], def: w.d, media: { say: w.w } }));
     if (s.bCustom === 'only') return mine;
     const bank = WORDS.flatMap((w, i) => s.bDiff.includes(w[0]) ? [{ key: i, cat: w[0], a: [w[1]], def: w[2], media: { voice: [typeof w[3] === 'string' ? w[3] : w[0], w[4]] } }] : []);
     return s.bCustom === 'mix' ? [...bank, ...mine] : bank;
+  }
+  // Which categories have questions of the chosen type and difficulty, so the lobby can fade the others.
+  catsWithQuestions() {
+    const s = this.s, on = new Set();
+    for (const q of [...QUESTIONS, ...this.extra]) if (!on.has(q[0]) && s.qDiff.includes(String(q[1])) && (s.qKind === 'all' || kindOf(q[4]) === s.qKind)) on.add(q[0]);
+    return [...on];
   }
   // Spelling words are chosen one ahead, so their recording is there in time too.
   word() {
@@ -360,7 +366,7 @@ export class Room {
   after(ms, fn) { const t = setTimeout(() => { this.timers.delete(t); fn(); }, ms); this.timers.add(t); return t; }
   stopTimers() { for (const t of this.timers) clearTimeout(t); this.timers.clear(); }
   start(id) {
-    if (!this.pool().length) return this.send(id, { t: 'error', v: this.game === 'quiz' ? (this.s.qCustom === 'only' ? 'Add some questions of your own first, or turn off “Only mine”.' : 'No questions match these settings. Pick another category or difficulty.') : 'Add some words of your own first, or turn off “Only mine”.' });
+    if (!this.pool().length) return this.send(id, { t: 'error', v: this.game === 'quiz' ? (this.s.qCustom === 'only' ? 'Add some questions of your own first, or turn off “Only mine”.' : 'No questions match these settings. Pick another category, question type or difficulty.') : 'Add some words of your own first, or turn off “Only mine”.' });
     this.round = 0; this.cur = null; this.beat = null; this.takes = []; this.next = null; this.wordNext = null; this.lately = [];
     clearTimeout(this.warming);
     // Song links go stale after a while in the lobby.
@@ -742,7 +748,7 @@ export class Room {
     const v = {
       t: 'state', code: this.code, game: this.game, phase: this.phase, s: this.s, me: id, host: this.host, round: this.round, local: this.local,
       left: Math.max(0, (this.until ?? 0) - Date.now()), len: this.phase === 'reveal' ? this.s.reveal * 1000 : this.len, saved: shown && !!this.saved && bee && this.s.bMode === 'lives',
-      custom: { quiz: this.custom.quiz.length, bee: this.custom.bee.length }, available: this.phase === 'lobby' ? this.pool().length : undefined,
+      custom: { quiz: this.custom.quiz.length, bee: this.custom.bee.length }, available: this.phase === 'lobby' ? this.pool().length : undefined, cats: this.phase === 'lobby' && this.game === 'quiz' ? this.catsWithQuestions() : undefined,
       bomb: ['bomb', 'boom'].includes(this.phase) ? { turn: this.turn, seats: this.seats.filter((x) => this.players.has(x)), typed: this.typed, last: this.last } : undefined,
       rap: this.game === 'rap' && this.beat && !['lobby', 'countdown'].includes(this.phase) ? this.rapView(id, me) : undefined,
       players: this.order().map((p) => {

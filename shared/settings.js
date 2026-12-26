@@ -17,10 +17,14 @@ export const MUSIC_PICTURES = 0.1;
 // The same for other kinds of question, found by a few words in the question itself.
 export const RARE = { quote: 0.07, 'music from': 0.22, 'theme from': 0.12, console: 0.03, 'breed of dog': 0.02 };
 
+// What a question is made of: a picture, a piece of music, or just words.
+export const kindOf = (m) => m?.clips || m?.clip ? 'audio' : m?.pics || m?.pic || m?.img || m?.flag || m?.map ? 'pic' : 'text';
+
 export const SETTINGS = [
   // ---- Quiz ----
   { key: 'qDiff', game: 'quiz', basic: true, group: 'Questions', type: 'multi', label: 'Difficulty', options: { 1: 'Easy', 2: 'Medium', 3: 'Hard' }, def: ['1', '2'] },
   { key: 'qCats', game: 'quiz', basic: true, group: 'Questions', type: 'multi', label: 'Categories', options: CATEGORIES, def: Object.keys(CATEGORIES) },
+  { key: 'qKind', game: 'quiz', basic: true, group: 'Questions', type: 'select', label: 'Question type', options: { all: 'Everything', pic: 'Pictures only', audio: 'Audio only', text: 'Words only' }, def: 'all' },
   { key: 'qCustom', game: 'quiz', group: 'Questions', type: 'select', label: 'Your own questions', options: { off: 'Off', mix: 'Mixed in', only: 'Only mine' }, def: 'off' },
   { key: 'qEnd', game: 'quiz', basic: true, group: 'Winning', type: 'select', label: 'Play until', options: { score: 'Someone hits a score', rounds: 'Questions run out' }, def: 'score' },
   { key: 'qTarget', game: 'quiz', basic: true, group: 'Winning', type: 'range', label: 'Score to win', min: 20, max: 500, step: 10, def: 100, when: (s) => s.qEnd === 'score' },
