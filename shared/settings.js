@@ -8,6 +8,30 @@ export const CATEGORIES = {
   games: 'Video games', movies: 'Movies', animation: 'Animation', heroes: 'Superheroes and Villains', music: 'Music', people: 'Famous people', brands: 'Brands',
   animals: 'Animals', food: 'Food', landmarks: 'Landmarks', cars: 'Cars', flags: 'Flags', outlines: 'Country shapes',
 };
+// Shown when someone points at or presses a category.
+export const CATEGORY_TIPS = {
+  games: 'Name the game from a screenshot, its music or a quote. Some consoles and gadgets too.',
+  movies: 'Name the movie from a scene or its music. Some TV show themes too.',
+  animation: 'Name the cartoon character, show or animated movie from a picture or theme song.',
+  heroes: 'Name the comic book hero or villain in the picture.',
+  music: 'Name the song you hear. A few instruments and music symbols too.',
+  people: 'Name the famous person in the photo.',
+  brands: 'Name the brand from its logo, with the name hidden.',
+  animals: 'Name the animal in the photo. A few dog breeds too.',
+  food: 'Name the dish, fruit or other food in the photo.',
+  landmarks: 'Name the famous building, monument or natural wonder in the photo.',
+  cars: 'Name the car in the photo, with its badges hidden.',
+  flags: 'Name the country from its flag.',
+  outlines: 'Name the country from its shape on a map.',
+};
+// The page beside the chat has no screenshots or songs, so these are different there.
+export const LOCAL_TIPS = {
+  games: 'Name the game from clues, or the console or gadget in the picture.',
+  movies: 'Name the movie from clues.',
+  animation: 'Name the cartoon from clues.',
+  heroes: 'Name the hero or villain from clues.',
+  music: 'Name the song from clues, or the instrument or music symbol in the picture.',
+};
 // How often a question is words only (clue cards) when pictures or songs are also available. 0.03 is three in a hundred.
 export const CLUE_SHARE = 0.03;
 // In categories with both pictures and song clips, this many are pictures.
@@ -23,7 +47,7 @@ export const kindOf = (m) => m?.clips || m?.clip ? 'audio' : m?.pics || m?.pic |
 export const SETTINGS = [
   // ---- Quiz ----
   { key: 'qDiff', game: 'quiz', basic: true, group: 'Questions', type: 'multi', label: 'Difficulty', options: { 1: 'Easy', 2: 'Medium', 3: 'Hard' }, def: ['1', '2'] },
-  { key: 'qCats', game: 'quiz', basic: true, group: 'Questions', type: 'multi', label: 'Categories', options: CATEGORIES, def: Object.keys(CATEGORIES) },
+  { key: 'qCats', game: 'quiz', basic: true, group: 'Questions', type: 'multi', label: 'Categories', options: CATEGORIES, tips: CATEGORY_TIPS, def: Object.keys(CATEGORIES) },
   { key: 'qKind', game: 'quiz', basic: true, group: 'Questions', type: 'select', label: 'Question type', options: { all: 'Everything', pic: 'Pictures only', audio: 'Audio only', text: 'Words only' }, def: 'all',
     // Shown when someone points at or presses that choice.
     tips: { audio: 'Only includes Video games, Movies, Animation and Music.', text: 'Only includes Video games.' } },

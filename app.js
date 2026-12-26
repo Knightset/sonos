@@ -1,4 +1,4 @@
-import { SETTINGS, CATEGORIES } from './shared/settings.js';
+import { SETTINGS, CATEGORIES, LOCAL_TIPS } from './shared/settings.js';
 import { rhymeGame } from './rap.js';
 import { spellingBomb } from './bomb.js';
 import { startPet } from './pet.js';
@@ -468,7 +468,13 @@ function inviteBox(host) {
     h('fieldset', { disabled: !host }, control(SETTINGS.find((s) => s.key === 'pub'))));
 }
 // The page beside the chat has no songs, and its word questions are different, so its notes are too.
-const tipFor = (s, k) => !st.local ? s.tips?.[k] : s.key === 'qKind' && k === 'audio' ? s.tips.audio + ' Songs only play on the full website.' : null;
+const tipFor = (s, k) => !st.local ? s.tips?.[k] : s.key === 'qCats' ? LOCAL_TIPS[k] ?? s.tips[k] : s.key === 'qKind' && k === 'audio' ? s.tips.audio + ' Songs only play on the full website.' : null;
+// A category's note sits right above it, and slides sideways if it would stick out of the row.
+function fitTip(e) {
+  const l = e.currentTarget, tip = l.querySelector('.tip'); if (!tip) return;
+  const row = l.parentElement.getBoundingClientRect(), at = l.getBoundingClientRect(), left = at.left + (at.width - tip.offsetWidth) / 2;
+  tip.style.left = Math.max(row.left, Math.min(row.right - tip.offsetWidth, left)) - at.left - l.clientLeft + 'px';
+}
 // One setting per row: what it is on the left, the choice on the right. Big choices get the full width.
 function control(s) {
   const id = 'set-' + s.key, put = (v) => send({ t: 'set', v: { [s.key]: v } });
@@ -486,11 +492,11 @@ function control(s) {
   }
   const all = Object.keys(s.options);
   return row([label(all.length > 5 && isHost() && h('button', { type: 'button', class: 'link', onclick: () => put(all) }, 'Select all')),
-    h('div', { class: 'chips' }, ...all.map((k) => h('label', {}, h('input', { type: 'checkbox', value: k, name: s.key, onchange: (e) => {
+    h('div', { class: 'chips' }, ...all.map((k) => h('label', { onpointerenter: fitTip, onfocusin: fitTip }, h('input', { type: 'checkbox', value: k, name: s.key, ...(tipFor(s, k) && { 'aria-describedby': `tip-${s.key}-${k}` }), onchange: (e) => {
       const on = [...document.querySelectorAll(`[name=${s.key}]:checked`)].map((x) => x.value);
       if (!on.length) { e.target.checked = true; return toast('Keep at least one selected.'); }
       put(on);
-    } }), s.options[k]))),
+    } }), s.options[k], tipFor(s, k) && h('span', { class: 'tip', role: 'tooltip', id: `tip-${s.key}-${k}` }, tipFor(s, k))))),
     st.local && s.key === 'qCats' && h('small', {}, 'This page can’t load screenshots, cartoon stills or songs, so those categories have fewer pictures here and some clue cards. The full website has them all.')], true);
 }
 function updateLobby() {
