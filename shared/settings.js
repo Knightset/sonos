@@ -61,7 +61,7 @@ export const SETTINGS = [
   { key: 'qFirst', game: 'quiz', group: 'Winning', type: 'range', label: 'Bonus for first correct', min: 0, max: 10, step: 1, def: 0 },
   { key: 'qPenalty', game: 'quiz', group: 'Winning', type: 'range', label: 'Points lost per wrong guess', min: 0, max: 5, step: 1, def: 0 },
   { key: 'qStreak', game: 'quiz', group: 'Winning', type: 'toggle', label: 'Streak bonus', help: 'Up to 5 extra points for answers in a row', def: false },
-  { key: 'qTime', game: 'quiz', basic: true, group: 'Answering', type: 'range', label: 'Time per question', min: 5, max: 60, step: 1, unit: 's', def: 20 },
+  { key: 'qTime', game: 'quiz', basic: true, group: 'Answering', type: 'range', label: 'Time per question', help: 'Music questions always get 20 seconds', min: 5, max: 60, step: 1, unit: 's', def: 20 },
   { key: 'qGuesses', game: 'quiz', group: 'Answering', type: 'select', label: 'Guesses', options: { 0: 'Unlimited', 1: '1', 2: '2', 3: '3', 5: '5' }, def: '0' },
   { key: 'qTypos', game: 'quiz', group: 'Answering', type: 'select', label: 'Typos', options: { strict: 'Not allowed', normal: 'Small ones ok', loose: 'Big ones ok' }, def: 'normal' },
   { key: 'qShow', game: 'quiz', group: 'Answering', type: 'select', label: 'Show wrong guesses', options: { live: 'Live', after: 'After', never: 'Never' }, def: 'live' },

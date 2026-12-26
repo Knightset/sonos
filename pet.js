@@ -163,7 +163,7 @@ export function startPet({ h, $, store }) {
     const now = performance.now();
     if (now - barAt > 200) {
       barAt = now;
-      bar = [...document.querySelectorAll('header>:not(#headroom),#headroom>*,.who button,.who input,.who label,.reactbar')].map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height);
+      bar = [...document.querySelectorAll('header>:not(#headroom),#headroom>*,.who button,.who input,.who label')].map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height);
     }
     const wide = W * PX, tall = H * PX, near = bar.filter((b) => b.bottom > r.y - tall + 4 && b.top < r.y && b.right > r.a && b.left < r.b).sort((x, y) => x.left - y.left);
     const out = []; let from = r.a - 4;

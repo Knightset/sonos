@@ -63,6 +63,13 @@
   <aside id="chat"><h2>Chat</h2><div id="log" role="log"></div><form id="chatform"><input id="chatin" maxlength="200" placeholder="Say something" aria-label="Chat message" autocomplete="off"><button type="button" id="gifbtn" aria-haspopup="dialog" aria-expanded="false" title="Send a GIF">GIF</button></form></aside>
 </main>
 <div id="petmenu" role="group" aria-label="Choose a pet" hidden></div>
+<dialog id="hello" aria-labelledby="hellohead"><form id="helloform">
+  <h2 id="hellohead">Who’s playing?</h2>
+  <button id="hellomug" class="hellomug" type="button"><span class="dot"></span><span>Add a picture</span></button>
+  <label for="helloname">Your name</label>
+  <input id="helloname" maxlength="18" autocomplete="nickname" placeholder="Type a name">
+  <button class="btn hot big" id="hellogo">Continue</button>
+</form></dialog>
 <dialog id="editor"></dialog>
 <div id="toast" role="status" hidden></div>
 <script>window.BLURT_LOCAL = false; window.BLURT_P2P = true;</script>

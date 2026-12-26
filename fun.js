@@ -9,14 +9,16 @@ export function funStuff({ h, $, send, toast, state, store }) {
   document.body.append(tray);
   const place = (b, box, up) => { const r = b.getBoundingClientRect(), w = box.offsetWidth, q = box.offsetHeight; box.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left - 20)) + 'px'; box.style.top = (up || r.bottom + q + 8 > innerHeight ? Math.max(8, r.top - q - 8) : r.bottom + 8) + 'px'; };
   const reactButton = () => {
-    const b = h('button', { type: 'button', class: 'reactbtn', title: 'React', 'aria-label': 'React with an emoji', 'aria-haspopup': 'true', onclick: (e) => { e.stopPropagation(); tray.hidden = !tray.hidden; if (!tray.hidden) place(b, tray); } });
+    const b = h('button', { type: 'button', class: 'reactbtn', title: 'React', 'aria-label': 'React with an emoji', 'aria-haspopup': 'true', onclick: (e) => { e.stopPropagation(); tray.hidden = !tray.hidden; openedAt = scrollY; if (!tray.hidden) place(b, tray); } });
     b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="13" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.2" cy="11.5" r="1.3" fill="currentColor"/><circle cx="13.8" cy="11.5" r="1.3" fill="currentColor"/><path d="M7.5 15.5q3.5 3.6 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M20 1v7M16.5 4.5h7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
     return b;
   };
   const button = reactButton();
   addEventListener('pointerdown', (e) => { if (!tray.hidden && !e.target.closest('.tray,.reactbtn')) tray.hidden = true; if (!menu.hidden && !e.target.closest('.gifmenu,#gifbtn')) open(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { tray.hidden = true; open(false); } });
-  addEventListener('scroll', () => { tray.hidden = true; }, { passive: true });
+  // Scrolling away closes it. A few pixels don't: phones nudge the page when a button is pressed.
+  let openedAt = 0;
+  addEventListener('scroll', () => { if (Math.abs(scrollY - openedAt) > 60) tray.hidden = true; }, { passive: true });
   const badge = (id) => { const r = shown.get(id); return r ? h('span', { class: 'react', 'aria-hidden': 'true' }, r.v) : null; };
   function react({ id, v }) {
     clearTimeout(shown.get(id)?.off);
@@ -125,8 +127,6 @@ export function funStuff({ h, $, send, toast, state, store }) {
   $('chatform').after(menu); // outside the form, so Enter still sends the message
   $('gifbtn').onclick = () => open(menu.hidden);
   menu.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === find && find.value.trim()) { e.preventDefault(); clearTimeout(wait); search(find.value.trim()); } });
-  // The same reactions as a bar under the game, in every game.
-  const bar = () => h('div', { class: 'reactbar', role: 'group', 'aria-label': 'Reactions' }, ...EMOJI.map((v) => h('button', { type: 'button', 'aria-label': `React with ${v}`, onclick: (e) => { send({ t: 'react', v }); $('answer')?.focus({ preventScroll: true }); } }, v)));
   const show = (v) => moving(v, null, 'GIF');
-  return { react, badge, button, bar, show, close() { tray.hidden = true; open(false); shown.clear(); } };
+  return { react, badge, button, show, close() { tray.hidden = true; open(false); shown.clear(); } };
 }

@@ -88,14 +88,14 @@ const song = new Audio();
 // Everyone can pause the song for themselves. The question's clock keeps going.
 const paintSong = () => { const on = !song.paused && !song.ended; document.querySelector('.song')?.classList.toggle('on', on); const b = $('songplay'); if (b) { b.textContent = on ? 'Pause music' : 'Play music'; b.classList.toggle('hot', !on); } };
 song.onplay = song.onpause = song.onended = paintSong;
-// A song starts quiet and grows to the chosen loudness over a few seconds.
+// A song starts quiet and grows to the chosen loudness within a second. Pausing and playing again brings it straight back.
 let swell = 1, swelling;
 const songVolume = () => { song.volume = Math.min(1, music() * 0.8 * swell); };
 function fadeIn() {
   clearInterval(swelling); swell = 0.12; songVolume(); const from = performance.now();
-  swelling = setInterval(() => { const k = Math.min(1, (performance.now() - from) / 4500); swell = 0.12 + 0.88 * k * k; songVolume(); if (k === 1) clearInterval(swelling); }, 60);
+  swelling = setInterval(() => { const k = Math.min(1, (performance.now() - from) / 900); swell = 0.12 + 0.88 * k; songVolume(); if (k === 1) clearInterval(swelling); }, 60);
 }
-function toggleSong(src) { if (song.paused || song.ended) { if (!song.src.startsWith('http')) return playSong(src, true); fadeIn(); song.play().catch(() => playSong(src, true)); } else song.pause(); }
+function toggleSong(src) { if (song.paused || song.ended) { if (!song.src.startsWith('http')) return playSong(src, true); clearInterval(swelling); swell = 1; songVolume(); song.play().catch(() => playSong(src, true)); } else song.pause(); }
 function playSong(src, again) {
   const url = new URL(src, location.href).href;
   if (song.src !== url) song.src = url;
@@ -147,7 +147,9 @@ function gotFaces(v) {
 function setMyFace(v) {
   store.set('face', v); paintMug(); if (st) { gotFaces({ [st.me]: v }); send({ t: 'face', v }); }
 }
-function paintMug() { fill($('mug'), store.get('face', null), $('name').value.trim() || '+'); $('mugtext').textContent = store.get('face', null) ? 'Change picture' : 'Add a picture'; ringOn($('mug'), store.get('ring', null)); }
+function paintMug() {
+  for (const [dot, text] of [[$('mug'), $('mugtext')], $('hellomug').children]) { fill(dot, store.get('face', null), $('name').value.trim() || '+'); text.textContent = store.get('face', null) ? 'Change picture' : 'Add a picture'; ringOn(dot, store.get('ring', null)); }
+}
 function setMyRing(v) { store.set('ring', v); paintMug(); if (st) { send({ t: 'ring', v }); document.querySelectorAll('.dot[data-who]').forEach((e) => { if (e.dataset.who === st.me) ringOn(e, v); }); } }
 // Pick a file, then drag and zoom until the part you want is in the circle.
 function faceEditor() {
@@ -318,22 +320,38 @@ function receive(m) {
 // ---------- Front page ----------
 $('name').value = store.get('name', '');
 $('name').addEventListener('input', () => { store.set('name', $('name').value); paintMug(); });
-paintMug(); $('mugbtn').onclick = faceEditor;
+paintMug(); $('mugbtn').onclick = $('hellomug').onclick = faceEditor;
+// Someone new picks a name and a picture first. It's remembered, so this only shows once.
+let after = null;
+function hello(then, go = 'Continue') {
+  if (store.get('name', '').trim()) return then?.();
+  after = then; $('hellogo').textContent = go; $('helloname').value = $('name').value;
+  if (!$('hello').open) $('hello').showModal();
+  $('helloname').focus();
+}
+$('helloname').addEventListener('input', () => { $('name').value = $('helloname').value; paintMug(); });
+$('helloform').onsubmit = (e) => {
+  e.preventDefault();
+  const v = $('helloname').value.trim();
+  if (!v) { $('helloname').value = ''; $('helloname').placeholder = 'Type a name first'; return $('helloname').focus(); }
+  $('name').value = v; store.set('name', v); paintMug();
+  const then = after; after = null; $('hello').close(); then?.();
+};
 document.querySelectorAll('[data-new]').forEach((b) => {
   if (LOCAL) b.textContent = { quiz: 'Play the Quiz', bee: 'Play the Spelling Bee', rap: 'Try the Rhyme Game' }[b.dataset.new];
-  b.onclick = () => create(b.dataset.new);
+  b.onclick = () => hello(() => create(b.dataset.new));
 });
 $('joinform').onsubmit = (e) => {
   e.preventDefault();
   const c = codeOf($('code').value);
   if (!c) return toast(`Room codes are ${P2P ? 'six' : 'four'} letters.`);
   if (ws?.readyState !== 1) return toast('Still connecting. Try again in a moment.');
-  join(c);
+  hello(() => join(c), 'Join room');
 };
 function listRooms(v) {
   $('rooms').replaceChildren(...(v.length ? v.map((r) => h('div', { class: 'rm' },
     h('span', {}, h('b', {}, NAMES[r.game]), ` with ${r.host}, ${r.n} of ${r.max} players${r.playing ? ', playing now' : ''}`),
-    h('button', { class: 'btn', onclick: () => join(r.code) }, 'Join'))) : [h('p', {}, 'None open right now. Create a room and turn on “Public room” to list it here.')]));
+    h('button', { class: 'btn', onclick: () => hello(() => join(r.code), 'Join room') }, 'Join'))) : [h('p', {}, 'None open right now. Create a room and turn on “Public room” to list it here.')]));
 }
 function enterRoom() {
   if (store.get('ring', null)) send({ t: 'ring', v: store.get('ring', null) });
@@ -372,8 +390,6 @@ function render() {
     $('stage').replaceChildren(...{ lobby: drawLobby, countdown: drawCountdown, ask: drawAsk, wait: drawAsk, reveal: drawReveal, over: drawOver, bomb: bomb.draw, boom: bomb.draw, ...rap.draw }[st.phase]());
     if (st.phase === 'lobby') updateLobby();
     if (st.phase === 'ask' || st.phase === 'wait') { updateAsk(); if (!me()?.out) $('answer')?.focus({ preventScroll: true }); }
-    // Reactions are at hand in every game, from the first question to the last.
-    if (!st.local && !['lobby'].includes(st.phase)) $('stage').append(fun.bar());
     scrollStage();
   } else if (st.phase === 'lobby') updateLobby();
   else if (st.phase === 'ask' || st.phase === 'wait') updateAsk();
@@ -755,15 +771,15 @@ function chatLine(m) {
 $('chatform').onsubmit = (e) => { e.preventDefault(); const v = $('chatin').value.trim(); if (v) send({ t: 'chat', v }); $('chatin').value = ''; };
 
 // ---------- Go ----------
-if (LOCAL) document.querySelectorAll('.online').forEach((e) => { e.hidden = true; });
+if (LOCAL) { document.querySelectorAll('.online').forEach((e) => { e.hidden = true; }); hello(); }
 else {
   const linked = () => codeOf(location.hash.slice(1));
   $('code').maxLength = LETTERS; if (P2P) $('code').placeholder = 'ABCDEF';
-  // Someone new following an invite picks a name first. Known players go straight in.
-  if (store.get('name', '')) wanted = linked();
-  else if (linked()) { $('code').value = linked(); $('name').focus(); toast('Type your name, then press Join.'); }
+  // Known players following an invite go straight in. Someone new picks a name first.
+  const enter = (c) => { if (ws?.readyState === 1) join(c); else wanted = c; };
+  if (linked()) { $('code').value = linked(); hello(() => enter(linked()), 'Join room'); } else hello();
   connect();
-  addEventListener('hashchange', () => { const c = linked(); if (c && c !== st?.code) join(c); });
+  addEventListener('hashchange', () => { const c = linked(); if (c && c !== st?.code) hello(() => enter(c), 'Join room'); });
   setInterval(() => { if (!st && document.visibilityState === 'visible') send({ t: 'rooms' }); }, 5000);
 }
 startPet({ h, $, store });

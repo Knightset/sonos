@@ -89,6 +89,7 @@ const FACE_MOST = 60000, GIF_MOST = 900000, CHAT_GIF_MOST = 2800000;
 // Moving pictures in the chat come from these places, or are sent along as a file.
 const GIF_FROM = /^(https:\/\/(static\.klipy\.com|media\.gifs\.so|media\d?\.giphy\.com|i\.giphy\.com)\/[\w\-./%]+(\?[\w\-.=&%]*)?|assets\/gifs\/[a-z-]+\.gif)$/;
 const AHEAD = 8; // how many quiz questions are picked and loaded in advance
+const AUDIO_SECS = 20; // music questions, whatever the timer is set to
 export const VOICE_RATE = 16000;
 const VOICE = /^[A-Za-z0-9+/]+={0,2}$/;
 const barMs = (beat) => 240000 / beat.bpm;
@@ -601,7 +602,7 @@ export class Room {
     this.next = null; if (this.game === 'quiz') this.fill();
     for (const p of this.players.values()) Object.assign(p, this.blank());
     const bee = this.game === 'bee';
-    let secs = bee ? this.s.bTime * (1 - this.s.bShrink / 100) ** (this.round - 1) : this.s.qTime;
+    let secs = bee ? this.s.bTime * (1 - this.s.bShrink / 100) ** (this.round - 1) : kindOf(this.cur.media) === 'audio' ? AUDIO_SECS : this.s.qTime;
     secs = Math.max(3, secs);
     // The word needs a moment to be heard before the clock matters.
     this.lead = bee ? 1200 : 0;
